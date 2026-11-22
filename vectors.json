@@ -1,0 +1,2007 @@
+{
+  "def_validity_cases": [
+    {
+      "name": "valid_standard",
+      "def": {
+        "frequency": 2,
+        "damping": 0.5,
+        "response": 0
+      },
+      "expected_valid": true
+    },
+    {
+      "name": "valid_zero_frequency_zero_damping",
+      "def": {
+        "frequency": 0,
+        "damping": 0,
+        "response": 0
+      },
+      "expected_valid": true
+    },
+    {
+      "name": "valid_zero_frequency_positive_damping",
+      "def": {
+        "frequency": 0,
+        "damping": 1.5,
+        "response": 1
+      },
+      "expected_valid": true
+    },
+    {
+      "name": "valid_positive_frequency_zero_damping",
+      "def": {
+        "frequency": 3,
+        "damping": 0,
+        "response": 2
+      },
+      "expected_valid": true
+    },
+    {
+      "name": "valid_negative_response",
+      "def": {
+        "frequency": 1.5,
+        "damping": 0.8,
+        "response": -2.5
+      },
+      "expected_valid": true
+    },
+    {
+      "name": "valid_high_damping_high_response",
+      "def": {
+        "frequency": 10,
+        "damping": 5,
+        "response": 3
+      },
+      "expected_valid": true
+    },
+    {
+      "name": "invalid_negative_frequency",
+      "def": {
+        "frequency": -1,
+        "damping": 0.5,
+        "response": 0
+      },
+      "expected_valid": false
+    },
+    {
+      "name": "invalid_tiny_negative_frequency",
+      "def": {
+        "frequency": -0.0001,
+        "damping": 1,
+        "response": 0
+      },
+      "expected_valid": false
+    },
+    {
+      "name": "invalid_negative_damping",
+      "def": {
+        "frequency": 1,
+        "damping": -0.0001,
+        "response": 0
+      },
+      "expected_valid": false
+    },
+    {
+      "name": "invalid_both_negative",
+      "def": {
+        "frequency": -1,
+        "damping": -1,
+        "response": -1
+      },
+      "expected_valid": false
+    }
+  ],
+  "precision_validity_cases": [
+    {
+      "name": "valid_standard",
+      "precision": {
+        "maximum_error": 0.001
+      },
+      "expected_valid": true
+    },
+    {
+      "name": "valid_tiny_positive",
+      "precision": {
+        "maximum_error": 1e-12
+      },
+      "expected_valid": true
+    },
+    {
+      "name": "valid_large_positive",
+      "precision": {
+        "maximum_error": 100
+      },
+      "expected_valid": true
+    },
+    {
+      "name": "invalid_zero",
+      "precision": {
+        "maximum_error": 0
+      },
+      "expected_valid": false
+    },
+    {
+      "name": "invalid_tiny_negative",
+      "precision": {
+        "maximum_error": -1e-12
+      },
+      "expected_valid": false
+    },
+    {
+      "name": "invalid_negative_one",
+      "precision": {
+        "maximum_error": -1
+      },
+      "expected_valid": false
+    }
+  ],
+  "step_cases": [
+    {
+      "name": "invalid_dt_zero",
+      "input": {
+        "value": 5,
+        "velocity": 2
+      },
+      "state": {
+        "value": 1,
+        "velocity": -0.5
+      },
+      "def": {
+        "frequency": 2,
+        "damping": 0.5,
+        "response": 1
+      },
+      "dt": 0,
+      "expected": {
+        "value": 1,
+        "velocity": -0.5
+      }
+    },
+    {
+      "name": "invalid_dt_negative",
+      "input": {
+        "value": 5,
+        "velocity": 2
+      },
+      "state": {
+        "value": 1,
+        "velocity": -0.5
+      },
+      "def": {
+        "frequency": 2,
+        "damping": 0.5,
+        "response": 1
+      },
+      "dt": -0.016,
+      "expected": {
+        "value": 1,
+        "velocity": -0.5
+      }
+    },
+    {
+      "name": "invalid_def_negative_frequency",
+      "input": {
+        "value": 5,
+        "velocity": 2
+      },
+      "state": {
+        "value": 1,
+        "velocity": -0.5
+      },
+      "def": {
+        "frequency": -1,
+        "damping": 0.5,
+        "response": 1
+      },
+      "dt": 0.016,
+      "expected": {
+        "value": 1,
+        "velocity": -0.5
+      }
+    },
+    {
+      "name": "invalid_def_negative_damping",
+      "input": {
+        "value": 5,
+        "velocity": 2
+      },
+      "state": {
+        "value": 1,
+        "velocity": -0.5
+      },
+      "def": {
+        "frequency": 2,
+        "damping": -0.1,
+        "response": 1
+      },
+      "dt": 0.016,
+      "expected": {
+        "value": 1,
+        "velocity": -0.5
+      }
+    },
+    {
+      "name": "invalid_def_zero_frequency_negative_damping",
+      "input": {
+        "value": 5,
+        "velocity": 2
+      },
+      "state": {
+        "value": 1,
+        "velocity": 3
+      },
+      "def": {
+        "frequency": 0,
+        "damping": -0.1,
+        "response": 1
+      },
+      "dt": 0.1,
+      "expected": {
+        "value": 1,
+        "velocity": 3
+      }
+    },
+    {
+      "name": "zero_frequency_coasting_positive_velocity",
+      "input": {
+        "value": 10,
+        "velocity": 5
+      },
+      "state": {
+        "value": 1.5,
+        "velocity": 2
+      },
+      "def": {
+        "frequency": 0,
+        "damping": 1,
+        "response": 1
+      },
+      "dt": 0.25,
+      "expected": {
+        "value": 2,
+        "velocity": 2
+      }
+    },
+    {
+      "name": "zero_frequency_coasting_negative_velocity",
+      "input": {
+        "value": 100,
+        "velocity": 0
+      },
+      "state": {
+        "value": 0.5,
+        "velocity": -4
+      },
+      "def": {
+        "frequency": 0,
+        "damping": 0,
+        "response": -2
+      },
+      "dt": 0.125,
+      "expected": {
+        "value": 0,
+        "velocity": -4
+      }
+    },
+    {
+      "name": "zero_frequency_stationary",
+      "input": {
+        "value": -5,
+        "velocity": 2
+      },
+      "state": {
+        "value": 3,
+        "velocity": 0
+      },
+      "def": {
+        "frequency": 0,
+        "damping": 0.5,
+        "response": 0.5
+      },
+      "dt": 0.1,
+      "expected": {
+        "value": 3,
+        "velocity": 0
+      }
+    },
+    {
+      "name": "equilibrium_shortcut_origin",
+      "input": {
+        "value": 0,
+        "velocity": 0
+      },
+      "state": {
+        "value": 0,
+        "velocity": 0
+      },
+      "def": {
+        "frequency": 2,
+        "damping": 0.5,
+        "response": 1
+      },
+      "dt": 0.016,
+      "expected": {
+        "value": 0,
+        "velocity": 0
+      }
+    },
+    {
+      "name": "equilibrium_shortcut_nonzero_value",
+      "input": {
+        "value": -42.5,
+        "velocity": 0
+      },
+      "state": {
+        "value": -42.5,
+        "velocity": 0
+      },
+      "def": {
+        "frequency": 5,
+        "damping": 1.2,
+        "response": 0.8
+      },
+      "dt": 0.05,
+      "expected": {
+        "value": -42.5,
+        "velocity": 0
+      }
+    },
+    {
+      "name": "same_value_nonzero_input_velocity_with_response",
+      "input": {
+        "value": 5,
+        "velocity": 3
+      },
+      "state": {
+        "value": 5,
+        "velocity": 0
+      },
+      "def": {
+        "frequency": 2,
+        "damping": 0.7,
+        "response": 1
+      },
+      "dt": 0.02,
+      "expected": {
+        "value": 5,
+        "velocity": 0.5277875658030866
+      }
+    },
+    {
+      "name": "same_value_nonzero_input_velocity_zero_response",
+      "input": {
+        "value": 5,
+        "velocity": 3
+      },
+      "state": {
+        "value": 5,
+        "velocity": 0
+      },
+      "def": {
+        "frequency": 2,
+        "damping": 0.7,
+        "response": 0
+      },
+      "dt": 0.02,
+      "expected": {
+        "value": 5,
+        "velocity": 0
+      }
+    },
+    {
+      "name": "same_value_nonzero_state_velocity",
+      "input": {
+        "value": 5,
+        "velocity": 0
+      },
+      "state": {
+        "value": 5,
+        "velocity": 2
+      },
+      "def": {
+        "frequency": 2,
+        "damping": 0.7,
+        "response": 1
+      },
+      "dt": 0.02,
+      "expected": {
+        "value": 5.04,
+        "velocity": 1.1699523092619424
+      }
+    },
+    {
+      "name": "undamped_step_with_nonzero_response",
+      "input": {
+        "value": 3,
+        "velocity": 4
+      },
+      "state": {
+        "value": 1,
+        "velocity": -0.5
+      },
+      "def": {
+        "frequency": 2,
+        "damping": 0,
+        "response": 1.5
+      },
+      "dt": 0.02,
+      "expected": {
+        "value": 0.99,
+        "velocity": 5.848129550780675
+      }
+    },
+    {
+      "name": "underdamped_zero_response_k2_regime",
+      "input": {
+        "value": 1,
+        "velocity": 2
+      },
+      "state": {
+        "value": 0,
+        "velocity": 0
+      },
+      "def": {
+        "frequency": 1.5,
+        "damping": 0.4,
+        "response": 0
+      },
+      "dt": 0.01,
+      "expected": {
+        "value": 0,
+        "velocity": 0.8882643960980423
+      }
+    },
+    {
+      "name": "underdamped_partial_response",
+      "input": {
+        "value": 2,
+        "velocity": 1.5
+      },
+      "state": {
+        "value": 0.5,
+        "velocity": 0.25
+      },
+      "def": {
+        "frequency": 2,
+        "damping": 0.5,
+        "response": 0.5
+      },
+      "dt": 0.016,
+      "expected": {
+        "value": 0.504,
+        "velocity": 4.054954356340318
+      }
+    },
+    {
+      "name": "critically_damped_unit_response",
+      "input": {
+        "value": 4,
+        "velocity": 2
+      },
+      "state": {
+        "value": 1,
+        "velocity": 0.5
+      },
+      "def": {
+        "frequency": 1.5,
+        "damping": 1,
+        "response": 1
+      },
+      "dt": 0.016,
+      "expected": {
+        "value": 1.008,
+        "velocity": 4.903095764372858
+      }
+    },
+    {
+      "name": "overdamped_high_response",
+      "input": {
+        "value": -2,
+        "velocity": -1.5
+      },
+      "state": {
+        "value": 1,
+        "velocity": 0.75
+      },
+      "def": {
+        "frequency": 1,
+        "damping": 2.5,
+        "response": 2
+      },
+      "dt": 0.02,
+      "expected": {
+        "value": 1.015,
+        "velocity": -3.04426527565816
+      }
+    },
+    {
+      "name": "negative_response_anticipation",
+      "input": {
+        "value": 0,
+        "velocity": 4
+      },
+      "state": {
+        "value": 0,
+        "velocity": 0
+      },
+      "def": {
+        "frequency": 2,
+        "damping": 0.8,
+        "response": -1.5
+      },
+      "dt": 0.01,
+      "expected": {
+        "value": 0,
+        "velocity": -0.6031857894892404
+      }
+    },
+    {
+      "name": "k2_stable_dt_half_regime",
+      "input": {
+        "value": 10,
+        "velocity": 1
+      },
+      "state": {
+        "value": 0,
+        "velocity": 0.5
+      },
+      "def": {
+        "frequency": 20,
+        "damping": 0.5,
+        "response": 0.5
+      },
+      "dt": 0.05,
+      "expected": {
+        "value": 0.025,
+        "velocity": 344.647626601484
+      }
+    },
+    {
+      "name": "k2_stable_dt_k1_regime",
+      "input": {
+        "value": 10,
+        "velocity": -2
+      },
+      "state": {
+        "value": 1,
+        "velocity": 3
+      },
+      "def": {
+        "frequency": 5,
+        "damping": 3,
+        "response": 1
+      },
+      "dt": 0.05,
+      "expected": {
+        "value": 1.15,
+        "velocity": 45.33849164044944
+      }
+    },
+    {
+      "name": "negative_target_and_state_tiny_dt",
+      "input": {
+        "value": -10,
+        "velocity": -2
+      },
+      "state": {
+        "value": -3,
+        "velocity": 1.5
+      },
+      "def": {
+        "frequency": 1.25,
+        "damping": 0.65,
+        "response": 0.75
+      },
+      "dt": 0.000001,
+      "expected": {
+        "value": -2.9999985,
+        "velocity": 1.4995452318186455
+      }
+    }
+  ],
+  "try_stop_cases": [
+    {
+      "name": "invalid_precision_zero_at_exact_target",
+      "state": {
+        "value": 1,
+        "velocity": 0
+      },
+      "target": 1,
+      "def": {
+        "frequency": 1,
+        "damping": 1,
+        "response": 0
+      },
+      "precision": {
+        "maximum_error": 0
+      },
+      "expected_stopped": false,
+      "expected_state": {
+        "value": 1,
+        "velocity": 0
+      }
+    },
+    {
+      "name": "invalid_precision_negative_at_exact_target",
+      "state": {
+        "value": 1,
+        "velocity": 0
+      },
+      "target": 1,
+      "def": {
+        "frequency": 1,
+        "damping": 1,
+        "response": 0
+      },
+      "precision": {
+        "maximum_error": -0.01
+      },
+      "expected_stopped": false,
+      "expected_state": {
+        "value": 1,
+        "velocity": 0
+      }
+    },
+    {
+      "name": "invalid_def_negative_frequency_at_exact_target",
+      "state": {
+        "value": 0,
+        "velocity": 0
+      },
+      "target": 0,
+      "def": {
+        "frequency": -1,
+        "damping": 0.5,
+        "response": 0
+      },
+      "precision": {
+        "maximum_error": 0.1
+      },
+      "expected_stopped": false,
+      "expected_state": {
+        "value": 0,
+        "velocity": 0
+      }
+    },
+    {
+      "name": "invalid_def_negative_damping_at_exact_target",
+      "state": {
+        "value": 0,
+        "velocity": 0
+      },
+      "target": 0,
+      "def": {
+        "frequency": 1,
+        "damping": -0.1,
+        "response": 0
+      },
+      "precision": {
+        "maximum_error": 0.1
+      },
+      "expected_stopped": false,
+      "expected_state": {
+        "value": 0,
+        "velocity": 0
+      }
+    },
+    {
+      "name": "exact_rest_positive_frequency",
+      "state": {
+        "value": 3.5,
+        "velocity": 0
+      },
+      "target": 3.5,
+      "def": {
+        "frequency": 2,
+        "damping": 1,
+        "response": 0
+      },
+      "precision": {
+        "maximum_error": 0.001
+      },
+      "expected_stopped": true,
+      "expected_state": {
+        "value": 3.5,
+        "velocity": 0
+      }
+    },
+    {
+      "name": "exact_rest_zero_frequency",
+      "state": {
+        "value": -2.25,
+        "velocity": 0
+      },
+      "target": -2.25,
+      "def": {
+        "frequency": 0,
+        "damping": 0,
+        "response": 0
+      },
+      "precision": {
+        "maximum_error": 0.001
+      },
+      "expected_stopped": true,
+      "expected_state": {
+        "value": -2.25,
+        "velocity": 0
+      }
+    },
+    {
+      "name": "zero_frequency_within_error",
+      "state": {
+        "value": 1.125,
+        "velocity": 0
+      },
+      "target": 1,
+      "def": {
+        "frequency": 0,
+        "damping": 0.5,
+        "response": 0
+      },
+      "precision": {
+        "maximum_error": 0.25
+      },
+      "expected_stopped": true,
+      "expected_state": {
+        "value": 1,
+        "velocity": 0
+      }
+    },
+    {
+      "name": "zero_frequency_positive_boundary",
+      "state": {
+        "value": 1.25,
+        "velocity": 0
+      },
+      "target": 1,
+      "def": {
+        "frequency": 0,
+        "damping": 0.5,
+        "response": 0
+      },
+      "precision": {
+        "maximum_error": 0.25
+      },
+      "expected_stopped": true,
+      "expected_state": {
+        "value": 1,
+        "velocity": 0
+      }
+    },
+    {
+      "name": "zero_frequency_negative_boundary",
+      "state": {
+        "value": 0.75,
+        "velocity": 0
+      },
+      "target": 1,
+      "def": {
+        "frequency": 0,
+        "damping": 0.5,
+        "response": 0
+      },
+      "precision": {
+        "maximum_error": 0.25
+      },
+      "expected_stopped": true,
+      "expected_state": {
+        "value": 1,
+        "velocity": 0
+      }
+    },
+    {
+      "name": "zero_frequency_exceeds_error",
+      "state": {
+        "value": 1.5,
+        "velocity": 0
+      },
+      "target": 1,
+      "def": {
+        "frequency": 0,
+        "damping": 0.5,
+        "response": 0
+      },
+      "precision": {
+        "maximum_error": 0.25
+      },
+      "expected_stopped": false,
+      "expected_state": {
+        "value": 1.5,
+        "velocity": 0
+      }
+    },
+    {
+      "name": "zero_frequency_nonzero_velocity_at_target",
+      "state": {
+        "value": 1,
+        "velocity": 0.000001
+      },
+      "target": 1,
+      "def": {
+        "frequency": 0,
+        "damping": 0.5,
+        "response": 0
+      },
+      "precision": {
+        "maximum_error": 0.25
+      },
+      "expected_stopped": false,
+      "expected_state": {
+        "value": 1,
+        "velocity": 0.000001
+      }
+    },
+    {
+      "name": "positive_frequency_positive_error_boundary",
+      "state": {
+        "value": 2.25,
+        "velocity": 0
+      },
+      "target": 2,
+      "def": {
+        "frequency": 1,
+        "damping": 0,
+        "response": -1
+      },
+      "precision": {
+        "maximum_error": 0.25
+      },
+      "expected_stopped": true,
+      "expected_state": {
+        "value": 2,
+        "velocity": 0
+      }
+    },
+    {
+      "name": "positive_frequency_negative_error_boundary",
+      "state": {
+        "value": 1.75,
+        "velocity": 0
+      },
+      "target": 2,
+      "def": {
+        "frequency": 1,
+        "damping": 0,
+        "response": -1
+      },
+      "precision": {
+        "maximum_error": 0.25
+      },
+      "expected_stopped": true,
+      "expected_state": {
+        "value": 2,
+        "velocity": 0
+      }
+    },
+    {
+      "name": "positive_frequency_error_outside",
+      "state": {
+        "value": 2.26,
+        "velocity": 0
+      },
+      "target": 2,
+      "def": {
+        "frequency": 1,
+        "damping": 1,
+        "response": 1
+      },
+      "precision": {
+        "maximum_error": 0.25
+      },
+      "expected_stopped": false,
+      "expected_state": {
+        "value": 2.26,
+        "velocity": 0
+      }
+    },
+    {
+      "name": "positive_frequency_velocity_only_inside",
+      "state": {
+        "value": 0,
+        "velocity": 0.6
+      },
+      "target": 0,
+      "def": {
+        "frequency": 1,
+        "damping": 1,
+        "response": 0
+      },
+      "precision": {
+        "maximum_error": 0.1
+      },
+      "expected_stopped": true,
+      "expected_state": {
+        "value": 0,
+        "velocity": 0
+      }
+    },
+    {
+      "name": "positive_frequency_velocity_only_outside",
+      "state": {
+        "value": 0,
+        "velocity": 0.65
+      },
+      "target": 0,
+      "def": {
+        "frequency": 1,
+        "damping": 1,
+        "response": 0
+      },
+      "precision": {
+        "maximum_error": 0.1
+      },
+      "expected_stopped": false,
+      "expected_state": {
+        "value": 0,
+        "velocity": 0.65
+      }
+    },
+    {
+      "name": "positive_frequency_disk_inside_both_nonzero",
+      "state": {
+        "value": 5.15,
+        "velocity": -1.5
+      },
+      "target": 5,
+      "def": {
+        "frequency": 2,
+        "damping": 0.5,
+        "response": 0.5
+      },
+      "precision": {
+        "maximum_error": 0.25
+      },
+      "expected_stopped": true,
+      "expected_state": {
+        "value": 5,
+        "velocity": 0
+      }
+    },
+    {
+      "name": "positive_frequency_box_inside_disk_outside",
+      "state": {
+        "value": 4.8,
+        "velocity": -2.5
+      },
+      "target": 5,
+      "def": {
+        "frequency": 2,
+        "damping": 0.5,
+        "response": 0.5
+      },
+      "precision": {
+        "maximum_error": 0.25
+      },
+      "expected_stopped": false,
+      "expected_state": {
+        "value": 4.8,
+        "velocity": -2.5
+      }
+    },
+    {
+      "name": "positive_frequency_damping_response_invariant",
+      "state": {
+        "value": 5.15,
+        "velocity": -1.5
+      },
+      "target": 5,
+      "def": {
+        "frequency": 2,
+        "damping": 3,
+        "response": 2
+      },
+      "precision": {
+        "maximum_error": 0.25
+      },
+      "expected_stopped": true,
+      "expected_state": {
+        "value": 5,
+        "velocity": 0
+      }
+    }
+  ],
+  "trajectory_cases": [
+    {
+      "name": "underdamped_step_and_settle",
+      "def": {
+        "frequency": 2,
+        "damping": 0.4,
+        "response": 0
+      },
+      "initial_state": {
+        "value": 0,
+        "velocity": 0
+      },
+      "precision": {
+        "maximum_error": 0.01
+      },
+      "stop_target": 1,
+      "steps": [
+        {
+          "input": {
+            "value": 1,
+            "velocity": 0
+          },
+          "dt": 0.05,
+          "expected_state": {
+            "value": 0,
+            "velocity": 7.895683520871487
+          },
+          "expected_stopped": false
+        },
+        {
+          "input": {
+            "value": 1,
+            "velocity": 0
+          },
+          "dt": 0.05,
+          "expected_state": {
+            "value": 0.3947841760435744,
+            "velocity": 8.705472713576519
+          },
+          "expected_stopped": false
+        },
+        {
+          "input": {
+            "value": 1,
+            "velocity": 0
+          },
+          "dt": 0.05,
+          "expected_state": {
+            "value": 0.8300578117224005,
+            "velocity": 5.671434589381058
+          },
+          "expected_stopped": false
+        },
+        {
+          "input": {
+            "value": 1,
+            "velocity": 0
+          },
+          "dt": 0.05,
+          "expected_state": {
+            "value": 1.1136295411914534,
+            "velocity": 1.9234777349011791
+          },
+          "expected_stopped": false
+        },
+        {
+          "input": {
+            "value": 1,
+            "velocity": 0
+          },
+          "dt": 0.05,
+          "expected_state": {
+            "value": 1.2098034279365124,
+            "velocity": -0.6999090970889434
+          },
+          "expected_stopped": false
+        },
+        {
+          "input": {
+            "value": 1,
+            "velocity": 0
+          },
+          "dt": 0.05,
+          "expected_state": {
+            "value": 1.1748079730820653,
+            "velocity": -1.7283248450547066
+          },
+          "expected_stopped": false
+        },
+        {
+          "input": {
+            "value": 1,
+            "velocity": 0
+          },
+          "dt": 0.05,
+          "expected_state": {
+            "value": 1.08839173082933,
+            "velocity": -1.5574871557466627
+          },
+          "expected_stopped": false
+        },
+        {
+          "input": {
+            "value": 1,
+            "velocity": 0
+          },
+          "dt": 0.05,
+          "expected_state": {
+            "value": 1.010517373041997,
+            "velocity": -0.8576505717085476
+          },
+          "expected_stopped": false
+        },
+        {
+          "input": {
+            "value": 1,
+            "velocity": 0
+          },
+          "dt": 0.05,
+          "expected_state": {
+            "value": 0.9676348444565696,
+            "velocity": -0.171003348765576
+          },
+          "expected_stopped": false
+        },
+        {
+          "input": {
+            "value": 1,
+            "velocity": 0
+          },
+          "dt": 0.05,
+          "expected_state": {
+            "value": 0.9590846770182908,
+            "velocity": 0.23800675092762957
+          },
+          "expected_stopped": false
+        },
+        {
+          "input": {
+            "value": 1,
+            "velocity": 0
+          },
+          "dt": 0.05,
+          "expected_state": {
+            "value": 0.9709850145646723,
+            "velocity": 0.3474646516526297
+          },
+          "expected_stopped": false
+        },
+        {
+          "input": {
+            "value": 1,
+            "velocity": 0
+          },
+          "dt": 0.05,
+          "expected_state": {
+            "value": 0.9883582471473038,
+            "velocity": 0.2647294642834756
+          },
+          "expected_stopped": false
+        },
+        {
+          "input": {
+            "value": 1,
+            "velocity": 0
+          },
+          "dt": 0.05,
+          "expected_state": {
+            "value": 1.0015947203614777,
+            "velocity": 0.11907051457588153
+          },
+          "expected_stopped": true
+        }
+      ],
+      "expected_final_stopped": true,
+      "expected_final_state": {
+        "value": 1,
+        "velocity": 0
+      }
+    },
+    {
+      "name": "critically_damped_tracking_and_stop",
+      "def": {
+        "frequency": 2.5,
+        "damping": 1,
+        "response": 1
+      },
+      "initial_state": {
+        "value": -2,
+        "velocity": 0
+      },
+      "precision": {
+        "maximum_error": 0.005
+      },
+      "stop_target": 0,
+      "steps": [
+        {
+          "input": {
+            "value": -1.8,
+            "velocity": 4
+          },
+          "dt": 0.05,
+          "expected_state": {
+            "value": -2,
+            "velocity": 3.5707963267948966
+          },
+          "expected_stopped": false
+        },
+        {
+          "input": {
+            "value": -1.6,
+            "velocity": 4
+          },
+          "dt": 0.05,
+          "expected_state": {
+            "value": -1.821460183660255,
+            "velocity": 3.739344215124259
+          },
+          "expected_stopped": false
+        },
+        {
+          "input": {
+            "value": -1.4,
+            "velocity": 4
+          },
+          "dt": 0.05,
+          "expected_state": {
+            "value": -1.634492972904042,
+            "velocity": 3.8417035024844233
+          },
+          "expected_stopped": false
+        },
+        {
+          "input": {
+            "value": -1.2,
+            "velocity": 4
+          },
+          "dt": 0.05,
+          "expected_state": {
+            "value": -1.4424077977798209,
+            "velocity": 3.903866391694914
+          },
+          "expected_stopped": false
+        },
+        {
+          "input": {
+            "value": -1,
+            "velocity": 4
+          },
+          "dt": 0.05,
+          "expected_state": {
+            "value": -1.2472144781950751,
+            "velocity": 3.9416179713967057
+          },
+          "expected_stopped": false
+        },
+        {
+          "input": {
+            "value": -0.7999999999999998,
+            "velocity": 4
+          },
+          "dt": 0.05,
+          "expected_state": {
+            "value": -1.0501335796252398,
+            "velocity": 3.964544540416929
+          },
+          "expected_stopped": false
+        },
+        {
+          "input": {
+            "value": -0.5999999999999999,
+            "velocity": 4
+          },
+          "dt": 0.05,
+          "expected_state": {
+            "value": -0.8519063526043933,
+            "velocity": 3.9784678668364064
+          },
+          "expected_stopped": false
+        },
+        {
+          "input": {
+            "value": -0.3999999999999999,
+            "velocity": 4
+          },
+          "dt": 0.05,
+          "expected_state": {
+            "value": -0.652982959262573,
+            "velocity": 3.986923515756763
+          },
+          "expected_stopped": false
+        },
+        {
+          "input": {
+            "value": -0.19999999999999996,
+            "velocity": 4
+          },
+          "dt": 0.05,
+          "expected_state": {
+            "value": -0.4536367834747348,
+            "velocity": 3.99205863911093
+          },
+          "expected_stopped": false
+        },
+        {
+          "input": {
+            "value": 0,
+            "velocity": 4
+          },
+          "dt": 0.05,
+          "expected_state": {
+            "value": -0.2540338515191883,
+            "velocity": 3.995177204239506
+          },
+          "expected_stopped": false
+        },
+        {
+          "input": {
+            "value": 0,
+            "velocity": 0
+          },
+          "dt": 0.05,
+          "expected_state": {
+            "value": -0.05427499130721297,
+            "velocity": 0.42627478491097515
+          },
+          "expected_stopped": false
+        },
+        {
+          "input": {
+            "value": 0,
+            "velocity": 0
+          },
+          "dt": 0.05,
+          "expected_state": {
+            "value": -0.03296125206166421,
+            "velocity": 0.2588770683251143
+          },
+          "expected_stopped": false
+        },
+        {
+          "input": {
+            "value": 0,
+            "velocity": 0
+          },
+          "dt": 0.05,
+          "expected_state": {
+            "value": -0.020017398645408496,
+            "velocity": 0.157216281320984
+          },
+          "expected_stopped": false
+        },
+        {
+          "input": {
+            "value": 0,
+            "velocity": 0
+          },
+          "dt": 0.05,
+          "expected_state": {
+            "value": -0.012156584579359296,
+            "velocity": 0.09547759201814535
+          },
+          "expected_stopped": false
+        },
+        {
+          "input": {
+            "value": 0,
+            "velocity": 0
+          },
+          "dt": 0.05,
+          "expected_state": {
+            "value": -0.007382704978452029,
+            "velocity": 0.057983629309814225
+          },
+          "expected_stopped": false
+        },
+        {
+          "input": {
+            "value": 0,
+            "velocity": 0
+          },
+          "dt": 0.05,
+          "expected_state": {
+            "value": -0.004483523512961317,
+            "velocity": 0.03521351132629094
+          },
+          "expected_stopped": false
+        },
+        {
+          "input": {
+            "value": 0,
+            "velocity": 0
+          },
+          "dt": 0.05,
+          "expected_state": {
+            "value": -0.00272284794664677,
+            "velocity": 0.02138519776506887
+          },
+          "expected_stopped": true
+        }
+      ],
+      "expected_final_stopped": true,
+      "expected_final_state": {
+        "value": 0,
+        "velocity": 0
+      }
+    },
+    {
+      "name": "overdamped_variable_dt_approach",
+      "def": {
+        "frequency": 1.5,
+        "damping": 2.2,
+        "response": 0.5
+      },
+      "initial_state": {
+        "value": 10,
+        "velocity": -5
+      },
+      "precision": {
+        "maximum_error": 0.01
+      },
+      "stop_target": 2,
+      "steps": [
+        {
+          "input": {
+            "value": 2,
+            "velocity": 0
+          },
+          "dt": 0.01,
+          "expected_state": {
+            "value": 9.95,
+            "velocity": -9.98825079761017
+          },
+          "expected_stopped": false
+        },
+        {
+          "input": {
+            "value": 2,
+            "velocity": 0
+          },
+          "dt": 0.02,
+          "expected_state": {
+            "value": 9.750234984047795,
+            "velocity": -15.47270634646853
+          },
+          "expected_stopped": false
+        },
+        {
+          "input": {
+            "value": 2,
+            "velocity": 0
+          },
+          "dt": 0.05,
+          "expected_state": {
+            "value": 8.976599666724368,
+            "velocity": -14.94384154092155
+          },
+          "expected_stopped": false
+        },
+        {
+          "input": {
+            "value": 2,
+            "velocity": 0
+          },
+          "dt": 0.016,
+          "expected_state": {
+            "value": 8.737498202069624,
+            "velocity": -14.604025031949222
+          },
+          "expected_stopped": false
+        },
+        {
+          "input": {
+            "value": 2,
+            "velocity": 0
+          },
+          "dt": 0.04,
+          "expected_state": {
+            "value": 8.153337200791654,
+            "velocity": -13.180417462546254
+          },
+          "expected_stopped": false
+        },
+        {
+          "input": {
+            "value": 2,
+            "velocity": 0
+          },
+          "dt": 0.025,
+          "expected_state": {
+            "value": 7.823826764227998,
+            "velocity": -12.474607757917017
+          },
+          "expected_stopped": false
+        },
+        {
+          "input": {
+            "value": 2,
+            "velocity": 0
+          },
+          "dt": 0.03,
+          "expected_state": {
+            "value": 7.4495885314904875,
+            "velocity": -11.672991337921161
+          },
+          "expected_stopped": false
+        },
+        {
+          "input": {
+            "value": 2,
+            "velocity": 0
+          },
+          "dt": 0.015,
+          "expected_state": {
+            "value": 7.27449366142167,
+            "velocity": -11.439695529388846
+          },
+          "expected_stopped": false
+        }
+      ],
+      "expected_final_stopped": false,
+      "expected_final_state": {
+        "value": 7.27449366142167,
+        "velocity": -11.439695529388846
+      }
+    },
+    {
+      "name": "negative_response_initial_undershoot",
+      "def": {
+        "frequency": 2,
+        "damping": 0.7,
+        "response": -1.5
+      },
+      "initial_state": {
+        "value": 0,
+        "velocity": 0
+      },
+      "precision": {
+        "maximum_error": 0.01
+      },
+      "stop_target": 0.2,
+      "steps": [
+        {
+          "input": {
+            "value": 0.02,
+            "velocity": 1
+          },
+          "dt": 0.02,
+          "expected_state": {
+            "value": 0,
+            "velocity": -0.2007283147345707
+          },
+          "expected_stopped": false
+        },
+        {
+          "input": {
+            "value": 0.04,
+            "velocity": 1
+          },
+          "dt": 0.02,
+          "expected_state": {
+            "value": -0.004014566294691414,
+            "velocity": -0.2549841242465833
+          },
+          "expected_stopped": false
+        },
+        {
+          "input": {
+            "value": 0.06,
+            "velocity": 1
+          },
+          "dt": 0.02,
+          "expected_state": {
+            "value": -0.00911424877962308,
+            "velocity": -0.21087791291976257
+          },
+          "expected_stopped": false
+        },
+        {
+          "input": {
+            "value": 0.08,
+            "velocity": 1
+          },
+          "dt": 0.02,
+          "expected_state": {
+            "value": -0.013331807038018333,
+            "velocity": -0.10580517127230533
+          },
+          "expected_stopped": false
+        },
+        {
+          "input": {
+            "value": 0.1,
+            "velocity": 1
+          },
+          "dt": 0.02,
+          "expected_state": {
+            "value": -0.01544791046346444,
+            "velocity": 0.03214554735578033
+          },
+          "expected_stopped": false
+        },
+        {
+          "input": {
+            "value": 0.12,
+            "velocity": 1
+          },
+          "dt": 0.02,
+          "expected_state": {
+            "value": -0.014804999516348833,
+            "velocity": 0.18269212961229064
+          },
+          "expected_stopped": false
+        },
+        {
+          "input": {
+            "value": 0.14,
+            "velocity": 1
+          },
+          "dt": 0.02,
+          "expected_state": {
+            "value": -0.01115115692410302,
+            "velocity": 0.33189327001229985
+          },
+          "expected_stopped": false
+        },
+        {
+          "input": {
+            "value": 0.16,
+            "velocity": 1
+          },
+          "dt": 0.02,
+          "expected_state": {
+            "value": -0.004513291523857024,
+            "velocity": 0.47079801365964324
+          },
+          "expected_stopped": false
+        },
+        {
+          "input": {
+            "value": 0.18,
+            "velocity": 1
+          },
+          "dt": 0.02,
+          "expected_state": {
+            "value": 0.004902668749335841,
+            "velocity": 0.5942552508436447
+          },
+          "expected_stopped": false
+        },
+        {
+          "input": {
+            "value": 0.2,
+            "velocity": 1
+          },
+          "dt": 0.02,
+          "expected_state": {
+            "value": 0.016787773766208738,
+            "velocity": 0.6999020819349858
+          },
+          "expected_stopped": false
+        }
+      ],
+      "expected_final_stopped": false,
+      "expected_final_state": {
+        "value": 0.016787773766208738,
+        "velocity": 0.6999020819349858
+      }
+    },
+    {
+      "name": "undamped_oscillation_never_settles",
+      "def": {
+        "frequency": 1.5,
+        "damping": 0,
+        "response": 1
+      },
+      "initial_state": {
+        "value": 0,
+        "velocity": 0
+      },
+      "precision": {
+        "maximum_error": 0.05
+      },
+      "stop_target": 1,
+      "steps": [
+        {
+          "input": {
+            "value": 1,
+            "velocity": 0
+          },
+          "dt": 0.02,
+          "expected_state": {
+            "value": 0,
+            "velocity": 1.7765287921960846
+          },
+          "expected_stopped": false
+        },
+        {
+          "input": {
+            "value": 1,
+            "velocity": 0
+          },
+          "dt": 0.02,
+          "expected_state": {
+            "value": 0.03553057584392169,
+            "velocity": 3.4899364934021353
+          },
+          "expected_stopped": false
+        },
+        {
+          "input": {
+            "value": 1,
+            "velocity": 0
+          },
+          "dt": 0.02,
+          "expected_state": {
+            "value": 0.1053293057119644,
+            "velocity": 5.0793447413388915
+          },
+          "expected_stopped": false
+        },
+        {
+          "input": {
+            "value": 1,
+            "velocity": 0
+          },
+          "dt": 0.02,
+          "expected_state": {
+            "value": 0.20691620053874224,
+            "velocity": 6.488280945706082
+          },
+          "expected_stopped": false
+        },
+        {
+          "input": {
+            "value": 1,
+            "velocity": 0
+          },
+          "dt": 0.02,
+          "expected_state": {
+            "value": 0.3366818194528639,
+            "velocity": 7.6666847918351895
+          },
+          "expected_stopped": false
+        },
+        {
+          "input": {
+            "value": 1,
+            "velocity": 0
+          },
+          "dt": 0.02,
+          "expected_state": {
+            "value": 0.49001551528956766,
+            "velocity": 8.572686912496556
+          },
+          "expected_stopped": false
+        },
+        {
+          "input": {
+            "value": 1,
+            "velocity": 0
+          },
+          "dt": 0.02,
+          "expected_state": {
+            "value": 0.6614692535394988,
+            "velocity": 9.174096530627269
+          },
+          "expected_stopped": false
+        },
+        {
+          "input": {
+            "value": 1,
+            "velocity": 0
+          },
+          "dt": 0.02,
+          "expected_state": {
+            "value": 0.8449511841520442,
+            "velocity": 9.449545216177071
+          },
+          "expected_stopped": false
+        },
+        {
+          "input": {
+            "value": 1,
+            "velocity": 0
+          },
+          "dt": 0.02,
+          "expected_state": {
+            "value": 1.0339420884755857,
+            "velocity": 9.389246118732927
+          },
+          "expected_stopped": false
+        },
+        {
+          "input": {
+            "value": 1,
+            "velocity": 0
+          },
+          "dt": 0.02,
+          "expected_state": {
+            "value": 1.2217270108502443,
+            "velocity": 8.995341699949895
+          },
+          "expected_stopped": false
+        },
+        {
+          "input": {
+            "value": 1,
+            "velocity": 0
+          },
+          "dt": 0.02,
+          "expected_state": {
+            "value": 1.4016338448492422,
+            "velocity": 8.281827610654801
+          },
+          "expected_stopped": false
+        },
+        {
+          "input": {
+            "value": 1,
+            "velocity": 0
+          },
+          "dt": 0.02,
+          "expected_state": {
+            "value": 1.5672703970623383,
+            "velocity": 7.274055417313052
+          },
+          "expected_stopped": false
+        },
+        {
+          "input": {
+            "value": 1,
+            "velocity": 0
+          },
+          "dt": 0.02,
+          "expected_state": {
+            "value": 1.7127515054085993,
+            "velocity": 6.0078318462735725
+          },
+          "expected_stopped": false
+        },
+        {
+          "input": {
+            "value": 1,
+            "velocity": 0
+          },
+          "dt": 0.02,
+          "expected_state": {
+            "value": 1.8329081423340707,
+            "velocity": 4.528146550162541
+          },
+          "expected_stopped": false
+        },
+        {
+          "input": {
+            "value": 1,
+            "velocity": 0
+          },
+          "dt": 0.02,
+          "expected_state": {
+            "value": 1.9234710733373215,
+            "velocity": 2.8875735996185674
+          },
+          "expected_stopped": false
+        },
+        {
+          "input": {
+            "value": 1,
+            "velocity": 0
+          },
+          "dt": 0.02,
+          "expected_state": {
+            "value": 1.9812225453296928,
+            "velocity": 1.1444034962884404
+          },
+          "expected_stopped": false
+        },
+        {
+          "input": {
+            "value": 1,
+            "velocity": 0
+          },
+          "dt": 0.02,
+          "expected_state": {
+            "value": 2.0041106152554615,
+            "velocity": -0.639427922262612
+          },
+          "expected_stopped": false
+        },
+        {
+          "input": {
+            "value": 1,
+            "velocity": 0
+          },
+          "dt": 0.02,
+          "expected_state": {
+            "value": 1.9913220568102092,
+            "velocity": -2.400540098524991
+          },
+          "expected_stopped": false
+        },
+        {
+          "input": {
+            "value": 1,
+            "velocity": 0
+          },
+          "dt": 0.02,
+          "expected_state": {
+            "value": 1.9433112548397093,
+            "velocity": -4.076359702750353
+          },
+          "expected_stopped": false
+        },
+        {
+          "input": {
+            "value": 1,
+            "velocity": 0
+          },
+          "dt": 0.02,
+          "expected_state": {
+            "value": 1.8617840607847023,
+            "velocity": -5.607343899390037
+          },
+          "expected_stopped": false
+        }
+      ],
+      "expected_final_stopped": false,
+      "expected_final_state": {
+        "value": 1.8617840607847023,
+        "velocity": -5.607343899390037
+      }
+    },
+    {
+      "name": "zero_frequency_coasting_never_stops",
+      "def": {
+        "frequency": 0,
+        "damping": 0.5,
+        "response": 0
+      },
+      "initial_state": {
+        "value": 0,
+        "velocity": 1
+      },
+      "precision": {
+        "maximum_error": 0.1
+      },
+      "stop_target": 0.5,
+      "steps": [
+        {
+          "input": {
+            "value": 0.5,
+            "velocity": 0
+          },
+          "dt": 0.25,
+          "expected_state": {
+            "value": 0.25,
+            "velocity": 1
+          },
+          "expected_stopped": false
+        },
+        {
+          "input": {
+            "value": 0.5,
+            "velocity": 0
+          },
+          "dt": 0.25,
+          "expected_state": {
+            "value": 0.5,
+            "velocity": 1
+          },
+          "expected_stopped": false
+        },
+        {
+          "input": {
+            "value": 0.5,
+            "velocity": 0
+          },
+          "dt": 0.25,
+          "expected_state": {
+            "value": 0.75,
+            "velocity": 1
+          },
+          "expected_stopped": false
+        },
+        {
+          "input": {
+            "value": 0.5,
+            "velocity": 0
+          },
+          "dt": 0.25,
+          "expected_state": {
+            "value": 1,
+            "velocity": 1
+          },
+          "expected_stopped": false
+        }
+      ],
+      "expected_final_stopped": false,
+      "expected_final_state": {
+        "value": 1,
+        "velocity": 1
+      }
+    }
+  ]
+}

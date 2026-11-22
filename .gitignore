@@ -1,0 +1,8 @@
+/rust/target
+/rust/Cargo.lock
+/csharp/src/bin
+/csharp/src/obj
+/csharp/tests/bin
+/csharp/tests/obj
+/ts/node_modules
+/cpp/build
