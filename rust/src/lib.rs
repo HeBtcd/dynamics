@@ -38,6 +38,25 @@ impl DynamicsPrecision {
     }
 }
 
+pub fn kick(state: DynamicsState, delta_target: f64, def: DynamicsDef) -> DynamicsState {
+    if !def.is_valid()
+        || !delta_target.is_finite()
+        || !state.value.is_finite()
+        || !state.velocity.is_finite()
+    {
+        return state;
+    }
+    if def.frequency == 0.0 || delta_target == 0.0 {
+        return state;
+    }
+    let omega = 2.0 * std::f64::consts::PI * def.frequency;
+    let dv = def.response * def.damping * omega * delta_target;
+    DynamicsState {
+        value: state.value,
+        velocity: state.velocity + dv,
+    }
+}
+
 pub fn step(
     input: DynamicsState,
     state: DynamicsState,
@@ -60,21 +79,68 @@ pub fn step(
             velocity: state.velocity,
         };
     }
-    if input.value == state.value && input.velocity == 0.0 && state.velocity == 0.0 {
-        return state;
-    }
 
     let omega = 2.0 * std::f64::consts::PI * def.frequency;
     let k1 = 2.0 * def.damping / omega;
-    let k2 = 1.0 / (omega * omega);
-    let k2_stable = k2.max((dt * (dt + k1) * 0.5).max(dt * k1));
     let k3 = def.response * def.damping / omega;
+    let yp0 = input.value + (k3 - k1) * input.velocity;
+    let yp_dt = input.value + input.velocity * dt + (k3 - k1) * input.velocity;
+    let z0 = state.value - yp0;
+    let v0 = state.velocity - input.velocity;
 
-    let value = state.value + dt * state.velocity;
-    let velocity = state.velocity
-        + dt * (input.value + k3 * input.velocity - value - k1 * state.velocity) / k2_stable;
+    if z0 == 0.0 && v0 == 0.0 {
+        return DynamicsState {
+            value: yp_dt,
+            velocity: input.velocity,
+        };
+    }
 
-    DynamicsState { value, velocity }
+    let alpha = def.damping * omega;
+    let (z, vz) = if def.damping < 1.0 {
+        let omega_d = omega * (1.0 - def.damping * def.damping).sqrt();
+        let theta = omega_d * dt;
+        let e = (-alpha * dt).exp();
+        let c = theta.cos();
+        let sinc_dt = if theta < 1e-4 {
+            let t2 = theta * theta;
+            dt * (1.0 - t2 / 6.0 + (t2 * t2) / 120.0)
+        } else {
+            theta.sin() / omega_d
+        };
+        let z = e * (z0 * c + (v0 + alpha * z0) * sinc_dt);
+        let vz = e * (v0 * c - (alpha * v0 + omega * omega * z0) * sinc_dt);
+        (z, vz)
+    } else if def.damping == 1.0 {
+        let e = (-omega * dt).exp();
+        let z = e * (z0 + (v0 + omega * z0) * dt);
+        let vz = e * (v0 - omega * (v0 + omega * z0) * dt);
+        (z, vz)
+    } else {
+        let s = if def.damping > 1e8 {
+            def.damping
+        } else {
+            (def.damping * def.damping - 1.0).sqrt()
+        };
+        let omega_h = omega * s;
+        let denom = alpha + omega_h;
+        let r2 = -denom;
+        let r1 = -(omega * omega) / denom;
+        let e1 = (r1 * dt).exp();
+        let u = -2.0 * omega_h * dt;
+        let phi1 = if u == 0.0 {
+            dt * e1
+        } else {
+            -e1 * u.exp_m1() / (2.0 * omega_h)
+        };
+        let z = z0 * e1 + (v0 - r1 * z0) * phi1;
+        let vz = v0 * e1 + (r2 * v0 - omega * omega * z0) * phi1;
+        (z, vz)
+    };
+
+    DynamicsState {
+        value: yp_dt + z,
+        velocity: input.velocity + vz,
+    }
 }
 
 pub fn try_stop(

@@ -21,6 +21,7 @@
 namespace {
 
 constexpr double kTolerance = 1e-12;
+constexpr double kSemigroupTolerance = 1e-11;
 
 struct JsonValue {
   enum class Type { Null, Bool, Number, String, Array, Object };
@@ -488,9 +489,9 @@ std::string read_text_file(const std::filesystem::path& p) {
   return ss.str();
 }
 
-bool approx_equal(double actual, double expected) noexcept {
+bool approx_equal_within(double actual, double expected, double tol) noexcept {
   return std::isfinite(actual) && std::isfinite(expected) &&
-         std::abs(actual - expected) <= kTolerance;
+         std::abs(actual - expected) <= tol;
 }
 
 bool same_bits(double a, double b) noexcept {
@@ -505,10 +506,12 @@ bool same_state_bits(const dynamics::DynamicsState& a,
 struct Summary {
   std::size_t def_validity = 0;
   std::size_t precision_validity = 0;
+  std::size_t kick = 0;
   std::size_t step = 0;
   std::size_t try_stop = 0;
   std::size_t trajectories = 0;
   std::size_t trajectory_steps = 0;
+  std::size_t semigroup_checks = 0;
   std::size_t edge_checks = 0;
   std::size_t failures = 0;
 };
@@ -520,18 +523,26 @@ void fail_case(Summary& summary,
   std::cerr << "FAIL [" << label << "]: " << detail << "\n";
 }
 
-void check_state_approx(Summary& summary,
+void check_state_within(Summary& summary,
                         const std::string& label,
                         const dynamics::DynamicsState& actual,
-                        const dynamics::DynamicsState& expected) {
-  if (!approx_equal(actual.value, expected.value) ||
-      !approx_equal(actual.velocity, expected.velocity)) {
+                        const dynamics::DynamicsState& expected,
+                        double tol) {
+  if (!approx_equal_within(actual.value, expected.value, tol) ||
+      !approx_equal_within(actual.velocity, expected.velocity, tol)) {
     std::ostringstream oss;
     oss << std::setprecision(17)
         << "actual=(" << actual.value << ", " << actual.velocity
         << "), expected=(" << expected.value << ", " << expected.velocity << ")";
     fail_case(summary, label, oss.str());
   }
+}
+
+void check_state_approx(Summary& summary,
+                        const std::string& label,
+                        const dynamics::DynamicsState& actual,
+                        const dynamics::DynamicsState& expected) {
+  check_state_within(summary, label, actual, expected, kTolerance);
 }
 
 void run_def_validity_cases(const JsonValue& root, Summary& summary) {
@@ -571,6 +582,25 @@ void run_precision_validity_cases(const JsonValue& root, Summary& summary) {
                 std::string("actual=") + (actual_valid ? "true" : "false") +
                     ", expected=" + (expected_valid ? "true" : "false"));
     }
+  }
+}
+
+void run_kick_cases(const JsonValue& root, Summary& summary) {
+  const auto& cases =
+      require_non_empty_array_field(root, "kick_cases", "root");
+  for (std::size_t i = 0; i < cases.size(); ++i) {
+    const std::string ctx = "kick_cases[" + std::to_string(i) + "]";
+    const std::string name = require_string(cases[i], "name", ctx);
+    const auto state =
+        parse_state(require_field(cases[i], "state", ctx), ctx + ".state");
+    const double delta_target = require_number(cases[i], "delta_target", ctx);
+    const auto def = parse_def(require_field(cases[i], "def", ctx), ctx + ".def");
+    const auto expected =
+        parse_state(require_field(cases[i], "expected", ctx), ctx + ".expected");
+
+    const auto actual = dynamics::kick(state, delta_target, def);
+    ++summary.kick;
+    check_state_approx(summary, "kick/" + name, actual, expected);
   }
 }
 
@@ -647,22 +677,31 @@ void run_trajectory_cases(const JsonValue& root, Summary& summary) {
     ++summary.trajectories;
     for (std::size_t s = 0; s < steps.size(); ++s) {
       const std::string sctx = ctx + ".steps[" + std::to_string(s) + "]";
+      const double delta_target =
+          require_number(steps[s], "delta_target", sctx);
       const auto input =
           parse_state(require_field(steps[s], "input", sctx), sctx + ".input");
       const double dt = require_number(steps[s], "dt", sctx);
+      const auto expected_after_kick = parse_state(
+          require_field(steps[s], "expected_after_kick", sctx),
+          sctx + ".expected_after_kick");
       const auto expected_state = parse_state(
           require_field(steps[s], "expected_state", sctx),
           sctx + ".expected_state");
       const bool expected_stopped =
           require_bool(steps[s], "expected_stopped", sctx);
 
+      const std::string label =
+          "trajectory/" + name + "/step_" + std::to_string(s);
+
+      state = dynamics::kick(state, delta_target, def);
+      check_state_approx(summary, label + ".kick", state, expected_after_kick);
+
       state = dynamics::step(input, state, def, dt);
       const auto stop_res =
           dynamics::try_stop(state, stop_target, def, precision);
       ++summary.trajectory_steps;
 
-      const std::string label =
-          "trajectory/" + name + "/step_" + std::to_string(s);
       check_state_approx(summary, label + ".state", state, expected_state);
       if (stop_res.stopped != expected_stopped) {
         fail_case(summary,
@@ -796,6 +835,7 @@ void run_edge_cases(Summary& summary) {
   const dynamics::DynamicsDef valid_def{2.0, 0.5, 1.0};
   const dynamics::DynamicsPrecision valid_prec{0.1};
   const dynamics::DynamicsState valid_input{5.0, 1.0};
+  const double valid_dt = 0.016;
   const dynamics::DynamicsState probe_states[2] = {
       dynamics::DynamicsState{1.25, -3.5},
       dynamics::DynamicsState{kNegZero, kNegZero}};
@@ -808,6 +848,24 @@ void run_edge_cases(Summary& summary) {
       const std::string tag = s_tag + "_" + nf_names[i];
 
       check_edge_state_bits(
+          summary, "kick_delta_" + tag, dynamics::kick(st, bad, valid_def), st);
+      check_edge_state_bits(
+          summary,
+          "kick_def_freq_" + tag,
+          dynamics::kick(st, 2.0, dynamics::DynamicsDef{bad, 0.5, 1.0}),
+          st);
+      check_edge_state_bits(
+          summary,
+          "kick_def_damp_" + tag,
+          dynamics::kick(st, 2.0, dynamics::DynamicsDef{2.0, bad, 1.0}),
+          st);
+      check_edge_state_bits(
+          summary,
+          "kick_def_resp_" + tag,
+          dynamics::kick(st, 2.0, dynamics::DynamicsDef{2.0, 0.5, bad}),
+          st);
+
+      check_edge_state_bits(
           summary,
           "step_dt_" + tag,
           dynamics::step(valid_input, st, valid_def, bad),
@@ -816,31 +874,31 @@ void run_edge_cases(Summary& summary) {
           summary,
           "step_def_freq_" + tag,
           dynamics::step(
-              valid_input, st, dynamics::DynamicsDef{bad, 0.5, 1.0}, 0.016),
+              valid_input, st, dynamics::DynamicsDef{bad, 0.5, 1.0}, valid_dt),
           st);
       check_edge_state_bits(
           summary,
           "step_def_damp_" + tag,
           dynamics::step(
-              valid_input, st, dynamics::DynamicsDef{2.0, bad, 1.0}, 0.016),
+              valid_input, st, dynamics::DynamicsDef{2.0, bad, 1.0}, valid_dt),
           st);
       check_edge_state_bits(
           summary,
           "step_def_resp_" + tag,
           dynamics::step(
-              valid_input, st, dynamics::DynamicsDef{2.0, 0.5, bad}, 0.016),
+              valid_input, st, dynamics::DynamicsDef{2.0, 0.5, bad}, valid_dt),
           st);
       check_edge_state_bits(
           summary,
           "step_input_val_" + tag,
           dynamics::step(
-              dynamics::DynamicsState{bad, 1.0}, st, valid_def, 0.016),
+              dynamics::DynamicsState{bad, 1.0}, st, valid_def, valid_dt),
           st);
       check_edge_state_bits(
           summary,
           "step_input_vel_" + tag,
           dynamics::step(
-              dynamics::DynamicsState{5.0, bad}, st, valid_def, 0.016),
+              dynamics::DynamicsState{5.0, bad}, st, valid_def, valid_dt),
           st);
 
       check_edge_try_stop_bits(
@@ -881,8 +939,34 @@ void run_edge_cases(Summary& summary) {
 
     check_edge_state_bits(
         summary,
+        "kick_delta_neg_zero_" + s_tag,
+        dynamics::kick(st, kNegZero, valid_def),
+        st);
+    check_edge_state_bits(
+        summary,
+        "kick_freq_neg_zero_" + s_tag,
+        dynamics::kick(st, 2.0, dynamics::DynamicsDef{kNegZero, 0.5, 1.0}),
+        st);
+    check_edge_state_bits(
+        summary,
+        "kick_invalid_def_" + s_tag,
+        dynamics::kick(st, 2.0, dynamics::DynamicsDef{-1.0, 0.5, 1.0}),
+        st);
+    check_edge_state_bits(
+        summary,
         "step_dt_neg_zero_" + s_tag,
         dynamics::step(valid_input, st, valid_def, kNegZero),
+        st);
+    check_edge_state_bits(
+        summary,
+        "step_dt_neg_" + s_tag,
+        dynamics::step(valid_input, st, valid_def, -0.016),
+        st);
+    check_edge_state_bits(
+        summary,
+        "step_invalid_def_" + s_tag,
+        dynamics::step(
+            valid_input, st, dynamics::DynamicsDef{2.0, -0.1, 1.0}, valid_dt),
         st);
     check_edge_try_stop_bits(
         summary,
@@ -907,9 +991,11 @@ void run_edge_cases(Summary& summary) {
     const auto st = bad_states[i];
     const std::string idx = std::to_string(i);
     check_edge_state_bits(
+        summary, "kick_nonfinite_state_" + idx, dynamics::kick(st, 2.0, valid_def), st);
+    check_edge_state_bits(
         summary,
         "step_nonfinite_state_" + idx,
-        dynamics::step(valid_input, st, valid_def, 0.016),
+        dynamics::step(valid_input, st, valid_def, valid_dt),
         st);
     check_edge_try_stop_bits(
         summary,
@@ -925,7 +1011,7 @@ void run_edge_cases(Summary& summary) {
       dynamics::step(dynamics::DynamicsState{10.0, 5.0},
                      dynamics::DynamicsState{kNegZero, kNegZero},
                      dynamics::DynamicsDef{kNegZero, 0.5, 1.0},
-                     0.016),
+                     valid_dt),
       dynamics::DynamicsState{kNegZero, kNegZero});
 
   check_edge_state_bits(
@@ -939,21 +1025,12 @@ void run_edge_cases(Summary& summary) {
 
   check_edge_state_bits(
       summary,
-      "step_equilibrium_preserves_neg_zero_both",
-      dynamics::step(dynamics::DynamicsState{kPosZero, kNegZero},
+      "step_equilibrium_zero_lag_neg_zero",
+      dynamics::step(dynamics::DynamicsState{kNegZero, kNegZero},
                      dynamics::DynamicsState{kNegZero, kNegZero},
-                     valid_def,
-                     0.016),
+                     dynamics::DynamicsDef{2.0, 0.5, 2.0},
+                     valid_dt),
       dynamics::DynamicsState{kNegZero, kNegZero});
-
-  check_edge_state_bits(
-      summary,
-      "step_equilibrium_preserves_neg_zero_velocity",
-      dynamics::step(dynamics::DynamicsState{kNegZero, kPosZero},
-                     dynamics::DynamicsState{kPosZero, kNegZero},
-                     valid_def,
-                     0.016),
-      dynamics::DynamicsState{kPosZero, kNegZero});
 
   check_edge_state_bits(
       summary,
@@ -961,8 +1038,17 @@ void run_edge_cases(Summary& summary) {
       dynamics::step(dynamics::DynamicsState{5.0, kNegZero},
                      dynamics::DynamicsState{5.0, kNegZero},
                      valid_def,
-                     0.016),
+                     valid_dt),
       dynamics::DynamicsState{5.0, kNegZero});
+
+  const auto kicked_neg_zero =
+      dynamics::kick(dynamics::DynamicsState{kNegZero, 1.0}, 2.0, valid_def);
+  ++summary.edge_checks;
+  if (!same_bits(kicked_neg_zero.value, kNegZero)) {
+    fail_case(summary,
+              "edge/kick_preserves_neg_zero_value",
+              "value did not preserve -0.0 bit pattern");
+  }
 
   check_edge_try_stop_bits(
       summary,
@@ -1025,6 +1111,56 @@ void run_edge_cases(Summary& summary) {
       dynamics::DynamicsState{kPosZero, kPosZero});
 }
 
+void run_semigroup_invariance(Summary& summary) {
+  struct SemigroupCase {
+    const char* name;
+    dynamics::DynamicsDef def;
+    dynamics::DynamicsState input;
+    dynamics::DynamicsState state;
+    double dt;
+    std::size_t substeps;
+  };
+
+  const SemigroupCase cases[] = {
+      {"undamped_ramp", {2.0, 0.0, 1.5}, {1.0, 4.0}, {-2.0, 3.0}, 0.4, 16},
+      {"underdamped_step", {2.0, 0.5, 1.0}, {5.0, 0.0}, {-1.0, 2.0}, 0.5, 20},
+      {"underdamped_ramp", {2.0, 0.5, 0.5}, {2.0, 3.0}, {0.5, -1.0}, 0.5, 20},
+      {"near_critical_underdamped_small", {2.0, 1.0 - 1e-9, 1.0}, {10.0, 0.0}, {0.0, 0.0}, 0.1, 10},
+      {"near_critical_underdamped_ramp", {2.0, 1.0 - 1e-9, 1.0}, {3.0, 1.5}, {-2.0, 0.5}, 0.8, 8},
+      {"critical_step", {1.5, 1.0, 1.0}, {4.0, 0.0}, {-1.0, 2.0}, 0.5, 10},
+      {"critical_ramp", {1.5, 1.0, 1.0}, {4.0, 2.5}, {1.0, 0.5}, 0.5, 10},
+      {"near_critical_overdamped_small", {2.0, 1.0 + 1e-9, 1.0}, {10.0, 0.0}, {0.0, 0.0}, 0.1, 10},
+      {"near_critical_overdamped_ramp", {2.0, 1.0 + 1e-9, 0.5}, {10.0, 2.0}, {-5.0, 3.0}, 0.8, 8},
+      {"overdamped_step", {1.5, 2.0, 0.5}, {-2.0, 0.0}, {1.0, 0.75}, 0.5, 16},
+      {"overdamped_ramp", {1.0, 2.0, 1.0}, {-2.0, -1.5}, {1.0, 0.75}, 0.5, 16},
+      {"overdamped_thousand_ramp", {1.0, 1000.0, 1.0}, {5.0, 2.0}, {1.0, -1.0}, 5.0, 25},
+      {"zero_lag_ramp", {2.0, 0.7, 2.0}, {-3.0, 6.0}, {0.0, 0.0}, 0.6, 12},
+      {"predictive_lead_ramp", {2.0, 0.8, 3.0}, {1.0, -4.0}, {2.0, 1.0}, 0.5, 10},
+      {"negative_response_ramp", {2.0, 0.7, -1.5}, {2.0, 3.0}, {-1.0, 0.5}, 0.5, 10},
+  };
+
+  for (const auto& c : cases) {
+    const auto one_shot = dynamics::step(c.input, c.state, c.def, c.dt);
+    const double sub_dt = c.dt / static_cast<double>(c.substeps);
+    dynamics::DynamicsState cur_state = c.state;
+    double cur_val = c.input.value;
+    for (std::size_t i = 0; i < c.substeps; ++i) {
+      cur_state = dynamics::step(
+          dynamics::DynamicsState{cur_val, c.input.velocity},
+          cur_state,
+          c.def,
+          sub_dt);
+      cur_val += c.input.velocity * sub_dt;
+    }
+    ++summary.semigroup_checks;
+    check_state_within(summary,
+                       std::string("semigroup/") + c.name,
+                       cur_state,
+                       one_shot,
+                       kSemigroupTolerance);
+  }
+}
+
 }
 
 int main() {
@@ -1046,25 +1182,31 @@ int main() {
     Summary summary;
     run_def_validity_cases(root, summary);
     run_precision_validity_cases(root, summary);
+    run_kick_cases(root, summary);
     run_step_cases(root, summary);
     run_try_stop_cases(root, summary);
     run_trajectory_cases(root, summary);
+    run_semigroup_invariance(summary);
     run_edge_cases(summary);
 
     const std::size_t total_checks = summary.def_validity +
                                      summary.precision_validity +
-                                     summary.step + summary.try_stop +
+                                     summary.kick + summary.step +
+                                     summary.try_stop +
                                      summary.trajectory_steps +
+                                     summary.semigroup_checks +
                                      summary.edge_checks;
 
     std::cout << "vectors_path=" << vectors_path->string() << "\n"
               << "def_validity_cases=" << summary.def_validity << "\n"
               << "precision_validity_cases=" << summary.precision_validity
               << "\n"
+              << "kick_cases=" << summary.kick << "\n"
               << "step_cases=" << summary.step << "\n"
               << "try_stop_cases=" << summary.try_stop << "\n"
               << "trajectory_cases=" << summary.trajectories
               << " (steps=" << summary.trajectory_steps << ")\n"
+              << "semigroup_checks=" << summary.semigroup_checks << "\n"
               << "edge_checks=" << summary.edge_checks << "\n"
               << "total_checks=" << total_checks << "\n"
               << "failures=" << summary.failures << "\n";

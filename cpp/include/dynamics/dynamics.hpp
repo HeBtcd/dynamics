@@ -1,6 +1,5 @@
 #pragma once
 
-#include <algorithm>
 #include <cmath>
 
 namespace dynamics {
@@ -38,6 +37,21 @@ struct TryStopResult {
   DynamicsState state;
 };
 
+inline DynamicsState kick(const DynamicsState& state,
+                          double delta_target,
+                          const DynamicsDef& def) noexcept {
+  if (!def.is_valid() || !std::isfinite(delta_target) ||
+      !std::isfinite(state.value) || !std::isfinite(state.velocity)) {
+    return state;
+  }
+  if (def.frequency == 0.0 || delta_target == 0.0) {
+    return state;
+  }
+  double omega = kTwoPi * def.frequency;
+  double dv = def.response * def.damping * omega * delta_target;
+  return DynamicsState{state.value, state.velocity + dv};
+}
+
 inline DynamicsState step(const DynamicsState& input,
                           const DynamicsState& state,
                           const DynamicsDef& def,
@@ -50,25 +64,56 @@ inline DynamicsState step(const DynamicsState& input,
   if (def.frequency == 0.0) {
     return DynamicsState{state.value + state.velocity * dt, state.velocity};
   }
-  if (input.value == state.value && input.velocity == 0.0 &&
-      state.velocity == 0.0) {
-    return state;
-  }
 
   double omega = kTwoPi * def.frequency;
   double k1 = 2.0 * def.damping / omega;
-  double k2 = 1.0 / (omega * omega);
-  double k2_stable = (std::max)(k2, (std::max)(dt * (dt + k1) * 0.5, dt * k1));
   double k3 = def.response * def.damping / omega;
+  double yp0 = input.value + (k3 - k1) * input.velocity;
+  double yp_dt = input.value + input.velocity * dt + (k3 - k1) * input.velocity;
+  double z0 = state.value - yp0;
+  double v0 = state.velocity - input.velocity;
 
-  double value = state.value + dt * state.velocity;
-  double velocity = state.velocity +
-                    dt *
-                        (input.value + k3 * input.velocity - value -
-                         k1 * state.velocity) /
-                        k2_stable;
+  if (z0 == 0.0 && v0 == 0.0) {
+    return DynamicsState{yp_dt, input.velocity};
+  }
 
-  return DynamicsState{value, velocity};
+  double alpha = def.damping * omega;
+  double z;
+  double vz;
+
+  if (def.damping < 1.0) {
+    double omega_d = omega * std::sqrt(1.0 - def.damping * def.damping);
+    double theta = omega_d * dt;
+    double e = std::exp(-alpha * dt);
+    double c = std::cos(theta);
+    double sinc_dt;
+    if (theta < 1e-4) {
+      double t2 = theta * theta;
+      sinc_dt = dt * (1.0 - t2 / 6.0 + (t2 * t2) / 120.0);
+    } else {
+      sinc_dt = std::sin(theta) / omega_d;
+    }
+    z = e * (z0 * c + (v0 + alpha * z0) * sinc_dt);
+    vz = e * (v0 * c - (alpha * v0 + omega * omega * z0) * sinc_dt);
+  } else if (def.damping == 1.0) {
+    double e = std::exp(-omega * dt);
+    z = e * (z0 + (v0 + omega * z0) * dt);
+    vz = e * (v0 - omega * (v0 + omega * z0) * dt);
+  } else {
+    double s = def.damping > 1e8 ? def.damping
+                                 : std::sqrt(def.damping * def.damping - 1.0);
+    double omega_h = omega * s;
+    double denom = alpha + omega_h;
+    double r2 = -denom;
+    double r1 = -(omega * omega) / denom;
+    double e1 = std::exp(r1 * dt);
+    double u = -2.0 * omega_h * dt;
+    double phi1 = u == 0.0 ? dt * e1 : -e1 * std::expm1(u) / (2.0 * omega_h);
+    z = z0 * e1 + (v0 - r1 * z0) * phi1;
+    vz = v0 * e1 + (r2 * v0 - omega * omega * z0) * phi1;
+  }
+
+  return DynamicsState{yp_dt + z, input.velocity + vz};
 }
 
 inline TryStopResult try_stop(const DynamicsState& state,

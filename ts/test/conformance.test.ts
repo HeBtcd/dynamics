@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import {
   isValidDef,
   isValidPrecision,
+  kick,
   step,
   tryStop,
 } from "../src/index.ts";
@@ -29,6 +30,14 @@ interface PrecisionValidityCase {
   readonly expected_valid: boolean;
 }
 
+interface KickCase {
+  readonly name: string;
+  readonly state: DynamicsState;
+  readonly delta_target: number;
+  readonly def: DynamicsDef;
+  readonly expected: DynamicsState;
+}
+
 interface StepCase {
   readonly name: string;
   readonly input: DynamicsState;
@@ -49,8 +58,10 @@ interface TryStopCase {
 }
 
 interface TrajectoryStep {
+  readonly delta_target: number;
   readonly input: DynamicsState;
   readonly dt: number;
+  readonly expected_after_kick: DynamicsState;
   readonly expected_state: DynamicsState;
   readonly expected_stopped: boolean;
 }
@@ -69,12 +80,14 @@ interface TrajectoryCase {
 interface VectorSuite {
   readonly def_validity_cases: readonly DefValidityCase[];
   readonly precision_validity_cases: readonly PrecisionValidityCase[];
+  readonly kick_cases: readonly KickCase[];
   readonly step_cases: readonly StepCase[];
   readonly try_stop_cases: readonly TryStopCase[];
   readonly trajectory_cases: readonly TrajectoryCase[];
 }
 
 const TOLERANCE = 1e-12;
+const SEMIGROUP_TOLERANCE = 1e-11;
 
 function loadSuite(): VectorSuite {
   const url = new URL("../../vectors.json", import.meta.url);
@@ -86,12 +99,27 @@ function toPrecision(dto: PrecisionDto): DynamicsPrecision {
   return { maximumError: dto.maximum_error };
 }
 
-function assertClose(actual: number, expected: number, context: string): void {
+function assertCloseWithin(
+  actual: number,
+  expected: number,
+  tol: number,
+  context: string,
+): void {
   const diff = Math.abs(actual - expected);
   assert.ok(
-    Number.isFinite(actual) && diff <= TOLERANCE,
-    `${context}: expected ${expected}, got ${actual} (diff=${diff})`,
+    Number.isFinite(actual) && diff <= tol,
+    `${context}: expected ${expected}, got ${actual} (diff=${diff}, tol=${tol})`,
   );
+}
+
+function assertStateWithin(
+  actual: DynamicsState,
+  expected: DynamicsState,
+  tol: number,
+  context: string,
+): void {
+  assertCloseWithin(actual.value, expected.value, tol, `${context}.value`);
+  assertCloseWithin(actual.velocity, expected.velocity, tol, `${context}.velocity`);
 }
 
 function assertStateClose(
@@ -99,8 +127,7 @@ function assertStateClose(
   expected: DynamicsState,
   context: string,
 ): void {
-  assertClose(actual.value, expected.value, `${context}.value`);
-  assertClose(actual.velocity, expected.velocity, `${context}.velocity`);
+  assertStateWithin(actual, expected, TOLERANCE, context);
 }
 
 function assertSameNumber(actual: number, expected: number, context: string): void {
@@ -148,6 +175,15 @@ test("conformance precision validity vectors", () => {
   }
 });
 
+test("conformance kick vectors", () => {
+  const suite = loadSuite();
+  assert.ok(suite.kick_cases.length > 0);
+  for (const testCase of suite.kick_cases) {
+    const actual = kick(testCase.state, testCase.delta_target, testCase.def);
+    assertStateClose(actual, testCase.expected, `kick case ${testCase.name}`);
+  }
+});
+
 test("conformance step vectors", () => {
   const suite = loadSuite();
   assert.ok(suite.step_cases.length > 0);
@@ -188,6 +224,12 @@ test("conformance trajectory vectors", () => {
     let state = testCase.initial_state;
     for (let idx = 0; idx < testCase.steps.length; idx += 1) {
       const stepVec = testCase.steps[idx];
+      state = kick(state, stepVec.delta_target, testCase.def);
+      assertStateClose(
+        state,
+        stepVec.expected_after_kick,
+        `trajectory ${testCase.name} step ${idx} kick`,
+      );
       state = step(stepVec.input, state, testCase.def, stepVec.dt);
       assertStateClose(
         state,
@@ -225,59 +267,6 @@ test("non-finite def and precision validity", () => {
   }
   assert.equal(isValidDef({ frequency: -0.0, damping: -0.0, response: -0.0 }), true);
   assert.equal(isValidPrecision({ maximumError: -0.0 }), false);
-});
-
-test("non-finite step inputs", () => {
-  const nonFinite = [Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY];
-  const validInput: DynamicsState = { value: 3.0, velocity: 1.5 };
-  const validState: DynamicsState = { value: 1.25, velocity: -0.75 };
-  const validDef: DynamicsDef = { frequency: 2.0, damping: 0.5, response: 1.0 };
-  const validDt = 0.02;
-
-  for (const val of nonFinite) {
-    assertSameState(
-      step(validInput, validState, validDef, val),
-      validState,
-      "step non-finite dt",
-    );
-    assertSameState(
-      step(validInput, validState, { ...validDef, frequency: val }, validDt),
-      validState,
-      "step non-finite frequency",
-    );
-    assertSameState(
-      step(validInput, validState, { ...validDef, damping: val }, validDt),
-      validState,
-      "step non-finite damping",
-    );
-    assertSameState(
-      step(validInput, validState, { ...validDef, response: val }, validDt),
-      validState,
-      "step non-finite response",
-    );
-    assertSameState(
-      step({ ...validInput, value: val }, validState, validDef, validDt),
-      validState,
-      "step non-finite input.value",
-    );
-    assertSameState(
-      step({ ...validInput, velocity: val }, validState, validDef, validDt),
-      validState,
-      "step non-finite input.velocity",
-    );
-    const badValState: DynamicsState = { value: val, velocity: 0.5 };
-    assertSameState(
-      step(validInput, badValState, validDef, validDt),
-      badValState,
-      "step non-finite state.value",
-    );
-    const badVelState: DynamicsState = { value: 0.5, velocity: val };
-    assertSameState(
-      step(validInput, badVelState, validDef, validDt),
-      badVelState,
-      "step non-finite state.velocity",
-    );
-  }
 });
 
 test("non-finite tryStop inputs", () => {
@@ -332,4 +321,228 @@ test("non-finite tryStop inputs", () => {
     assert.equal(badStateVel.stopped, false);
     assertSameState(badStateVel.state, badVelState, "tryStop non-finite state.velocity");
   }
+});
+
+test("step semigroup invariance", () => {
+  const cases: readonly {
+    readonly name: string;
+    readonly def: DynamicsDef;
+    readonly input: DynamicsState;
+    readonly state: DynamicsState;
+    readonly dt: number;
+    readonly substeps: number;
+  }[] = [
+    {
+      name: "undamped_ramp",
+      def: { frequency: 2.0, damping: 0.0, response: 1.5 },
+      input: { value: 1.0, velocity: 4.0 },
+      state: { value: -2.0, velocity: 3.0 },
+      dt: 0.4,
+      substeps: 16,
+    },
+    {
+      name: "underdamped_step",
+      def: { frequency: 2.0, damping: 0.5, response: 1.0 },
+      input: { value: 5.0, velocity: 0.0 },
+      state: { value: -1.0, velocity: 2.0 },
+      dt: 0.5,
+      substeps: 20,
+    },
+    {
+      name: "underdamped_ramp",
+      def: { frequency: 2.0, damping: 0.5, response: 0.5 },
+      input: { value: 2.0, velocity: 3.0 },
+      state: { value: 0.5, velocity: -1.0 },
+      dt: 0.5,
+      substeps: 20,
+    },
+    {
+      name: "near_critical_underdamped_small",
+      def: { frequency: 2.0, damping: 1.0 - 1e-9, response: 1.0 },
+      input: { value: 10.0, velocity: 0.0 },
+      state: { value: 0.0, velocity: 0.0 },
+      dt: 0.1,
+      substeps: 10,
+    },
+    {
+      name: "near_critical_underdamped_ramp",
+      def: { frequency: 2.0, damping: 1.0 - 1e-9, response: 1.0 },
+      input: { value: 3.0, velocity: 1.5 },
+      state: { value: -2.0, velocity: 0.5 },
+      dt: 0.8,
+      substeps: 8,
+    },
+    {
+      name: "critical_step",
+      def: { frequency: 1.5, damping: 1.0, response: 1.0 },
+      input: { value: 4.0, velocity: 0.0 },
+      state: { value: -1.0, velocity: 2.0 },
+      dt: 0.5,
+      substeps: 10,
+    },
+    {
+      name: "critical_ramp",
+      def: { frequency: 1.5, damping: 1.0, response: 1.0 },
+      input: { value: 4.0, velocity: 2.5 },
+      state: { value: 1.0, velocity: 0.5 },
+      dt: 0.5,
+      substeps: 10,
+    },
+    {
+      name: "near_critical_overdamped_small",
+      def: { frequency: 2.0, damping: 1.0 + 1e-9, response: 1.0 },
+      input: { value: 10.0, velocity: 0.0 },
+      state: { value: 0.0, velocity: 0.0 },
+      dt: 0.1,
+      substeps: 10,
+    },
+    {
+      name: "near_critical_overdamped_ramp",
+      def: { frequency: 2.0, damping: 1.0 + 1e-9, response: 0.5 },
+      input: { value: 10.0, velocity: 2.0 },
+      state: { value: -5.0, velocity: 3.0 },
+      dt: 0.8,
+      substeps: 8,
+    },
+    {
+      name: "overdamped_step",
+      def: { frequency: 1.5, damping: 2.0, response: 0.5 },
+      input: { value: -2.0, velocity: 0.0 },
+      state: { value: 1.0, velocity: 0.75 },
+      dt: 0.5,
+      substeps: 16,
+    },
+    {
+      name: "overdamped_ramp",
+      def: { frequency: 1.0, damping: 2.0, response: 1.0 },
+      input: { value: -2.0, velocity: -1.5 },
+      state: { value: 1.0, velocity: 0.75 },
+      dt: 0.5,
+      substeps: 16,
+    },
+    {
+      name: "overdamped_thousand_ramp",
+      def: { frequency: 1.0, damping: 1000.0, response: 1.0 },
+      input: { value: 5.0, velocity: 2.0 },
+      state: { value: 1.0, velocity: -1.0 },
+      dt: 5.0,
+      substeps: 25,
+    },
+    {
+      name: "zero_lag_ramp",
+      def: { frequency: 2.0, damping: 0.7, response: 2.0 },
+      input: { value: -3.0, velocity: 6.0 },
+      state: { value: 0.0, velocity: 0.0 },
+      dt: 0.6,
+      substeps: 12,
+    },
+    {
+      name: "predictive_lead_ramp",
+      def: { frequency: 2.0, damping: 0.8, response: 3.0 },
+      input: { value: 1.0, velocity: -4.0 },
+      state: { value: 2.0, velocity: 1.0 },
+      dt: 0.5,
+      substeps: 10,
+    },
+    {
+      name: "negative_response_ramp",
+      def: { frequency: 2.0, damping: 0.7, response: -1.5 },
+      input: { value: 2.0, velocity: 3.0 },
+      state: { value: -1.0, velocity: 0.5 },
+      dt: 0.5,
+      substeps: 10,
+    },
+  ];
+
+  for (const testCase of cases) {
+    const oneShot = step(testCase.input, testCase.state, testCase.def, testCase.dt);
+    const subDt = testCase.dt / testCase.substeps;
+    let curState = testCase.state;
+    let curVal = testCase.input.value;
+    for (let i = 0; i < testCase.substeps; i += 1) {
+      curState = step(
+        { value: curVal, velocity: testCase.input.velocity },
+        curState,
+        testCase.def,
+        subDt,
+      );
+      curVal += testCase.input.velocity * subDt;
+    }
+    assertStateWithin(
+      curState,
+      oneShot,
+      SEMIGROUP_TOLERANCE,
+      `semigroup ${testCase.name}`,
+    );
+  }
+});
+
+test("non-finite and neg-zero kick and step", () => {
+  const nonFinite = [Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY];
+  const validInput: DynamicsState = { value: 3.0, velocity: 1.5 };
+  const validDef: DynamicsDef = { frequency: 2.0, damping: 0.5, response: 1.0 };
+  const validDt = 0.02;
+  const probeStates: readonly DynamicsState[] = [
+    { value: 1.25, velocity: -3.5 },
+    { value: -0.0, velocity: -0.0 },
+  ];
+
+  assert.equal(Object.is(0.0, -0.0), false);
+
+  for (const st of probeStates) {
+    for (const val of nonFinite) {
+      assertSameState(kick(st, val, validDef), st, "kick non-finite delta");
+      assertSameState(kick(st, 2.0, { ...validDef, frequency: val }), st, "kick non-finite frequency");
+      assertSameState(kick(st, 2.0, { ...validDef, damping: val }), st, "kick non-finite damping");
+      assertSameState(kick(st, 2.0, { ...validDef, response: val }), st, "kick non-finite response");
+
+      assertSameState(step(validInput, st, validDef, val), st, "step non-finite dt");
+      assertSameState(step(validInput, st, { ...validDef, frequency: val }, validDt), st, "step non-finite frequency");
+      assertSameState(step(validInput, st, { ...validDef, damping: val }, validDt), st, "step non-finite damping");
+      assertSameState(step(validInput, st, { ...validDef, response: val }, validDt), st, "step non-finite response");
+      assertSameState(step({ ...validInput, value: val }, st, validDef, validDt), st, "step non-finite input.value");
+      assertSameState(step({ ...validInput, velocity: val }, st, validDef, validDt), st, "step non-finite input.velocity");
+    }
+
+    assertSameState(kick(st, -0.0, validDef), st, "kick neg-zero delta");
+    assertSameState(kick(st, 2.0, { ...validDef, frequency: -0.0 }), st, "kick neg-zero frequency");
+    assertSameState(kick(st, 2.0, { ...validDef, frequency: -1.0 }), st, "kick invalid def");
+    assertSameState(step(validInput, st, validDef, -0.0), st, "step neg-zero dt");
+    assertSameState(step(validInput, st, validDef, -0.016), st, "step negative dt");
+    assertSameState(step(validInput, st, { ...validDef, damping: -0.1 }, validDt), st, "step invalid def");
+  }
+
+  for (const val of nonFinite) {
+    const badVal: DynamicsState = { value: val, velocity: 0.5 };
+    assertSameState(kick(badVal, 2.0, validDef), badVal, "kick non-finite state.value");
+    assertSameState(step(validInput, badVal, validDef, validDt), badVal, "step non-finite state.value");
+
+    const badVel: DynamicsState = { value: 0.5, velocity: val };
+    assertSameState(kick(badVel, 2.0, validDef), badVel, "kick non-finite state.velocity");
+    assertSameState(step(validInput, badVel, validDef, validDt), badVel, "step non-finite state.velocity");
+  }
+
+  const negZeroState: DynamicsState = { value: -0.0, velocity: -0.0 };
+  assertSameState(
+    step(validInput, negZeroState, { frequency: -0.0, damping: 0.5, response: 1.0 }, validDt),
+    negZeroState,
+    "step zero_freq neg_zero_state",
+  );
+  assertSameState(
+    step(validInput, { value: 1.5, velocity: -0.0 }, { frequency: -0.0, damping: 0.5, response: 1.0 }, 0.25),
+    { value: 1.5, velocity: -0.0 },
+    "step zero_freq neg_zero_velocity",
+  );
+  assertSameState(
+    step({ value: -0.0, velocity: -0.0 }, negZeroState, { frequency: 2.0, damping: 0.5, response: 2.0 }, validDt),
+    negZeroState,
+    "step equilibrium zero_lag neg_zero",
+  );
+  assertSameState(
+    step({ value: 5.0, velocity: -0.0 }, { value: 5.0, velocity: -0.0 }, validDef, validDt),
+    { value: 5.0, velocity: -0.0 },
+    "step equilibrium nonzero_val neg_zero_vel",
+  );
+  const kickedNegZero = kick({ value: -0.0, velocity: 1.0 }, 2.0, validDef);
+  assertSameNumber(kickedNegZero.value, -0.0, "kick preserves neg_zero value");
 });

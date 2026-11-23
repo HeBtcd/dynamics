@@ -64,6 +64,24 @@ namespace Dynamics.Tests
         public bool ExpectedValid { get; set; }
     }
 
+    public sealed class KickCase
+    {
+        [JsonPropertyName("name")]
+        public string Name { get; set; } = string.Empty;
+
+        [JsonPropertyName("state")]
+        public StateDto State { get; set; } = new StateDto();
+
+        [JsonPropertyName("delta_target")]
+        public double DeltaTarget { get; set; }
+
+        [JsonPropertyName("def")]
+        public DefDto Def { get; set; } = new DefDto();
+
+        [JsonPropertyName("expected")]
+        public StateDto Expected { get; set; } = new StateDto();
+    }
+
     public sealed class StepCase
     {
         [JsonPropertyName("name")]
@@ -111,11 +129,17 @@ namespace Dynamics.Tests
 
     public sealed class TrajectoryStep
     {
+        [JsonPropertyName("delta_target")]
+        public double DeltaTarget { get; set; }
+
         [JsonPropertyName("input")]
         public StateDto Input { get; set; } = new StateDto();
 
         [JsonPropertyName("dt")]
         public double Dt { get; set; }
+
+        [JsonPropertyName("expected_after_kick")]
+        public StateDto ExpectedAfterKick { get; set; } = new StateDto();
 
         [JsonPropertyName("expected_state")]
         public StateDto ExpectedState { get; set; } = new StateDto();
@@ -159,6 +183,9 @@ namespace Dynamics.Tests
         [JsonPropertyName("precision_validity_cases")]
         public List<PrecisionValidityCase> PrecisionValidityCases { get; set; } = new List<PrecisionValidityCase>();
 
+        [JsonPropertyName("kick_cases")]
+        public List<KickCase> KickCases { get; set; } = new List<KickCase>();
+
         [JsonPropertyName("step_cases")]
         public List<StepCase> StepCases { get; set; } = new List<StepCase>();
 
@@ -172,6 +199,7 @@ namespace Dynamics.Tests
     public static class Program
     {
         private const double Tolerance = 1e-12;
+        private const double SemigroupTolerance = 1e-11;
 
         public static int Main()
         {
@@ -187,26 +215,32 @@ namespace Dynamics.Tests
 
                 int defValidityTests = RunDefValidityVectors(suite);
                 int precisionValidityTests = RunPrecisionValidityVectors(suite);
+                int kickTests = RunKickVectors(suite);
                 int stepTests = RunStepVectors(suite);
                 int tryStopTests = RunTryStopVectors(suite);
                 int trajectoryTests = RunTrajectoryVectors(suite);
-                int nonFiniteTests = RunNonFiniteTests();
+                int semigroupTests = RunSemigroupInvarianceTests();
+                int nonFiniteTests = RunNonFiniteTests() + RunKickAndStepEdgeTests();
 
                 int totalTests =
                     defValidityTests
                     + precisionValidityTests
+                    + kickTests
                     + stepTests
                     + tryStopTests
                     + trajectoryTests
+                    + semigroupTests
                     + nonFiniteTests;
 
                 Console.WriteLine(
                     $"C# conformance passed: total={totalTests} "
                     + $"(def_validity={defValidityTests}, "
                     + $"precision_validity={precisionValidityTests}, "
+                    + $"kick={kickTests}, "
                     + $"step={stepTests}, "
                     + $"try_stop={tryStopTests}, "
                     + $"trajectory={trajectoryTests}, "
+                    + $"semigroup={semigroupTests}, "
                     + $"non_finite={nonFiniteTests})");
 
                 return 0;
@@ -265,20 +299,25 @@ namespace Dynamics.Tests
             }
         }
 
-        private static void AssertClose(double actual, double expected, string context)
+        private static void AssertCloseWithin(double actual, double expected, double tol, string context)
         {
             double diff = Math.Abs(actual - expected);
-            if (!double.IsFinite(actual) || diff > Tolerance)
+            if (!double.IsFinite(actual) || diff > tol)
             {
                 throw new InvalidOperationException(
-                    $"{context}: expected {expected}, got {actual} (diff={diff})");
+                    $"{context}: expected {expected}, got {actual} (diff={diff}, tol={tol})");
             }
+        }
+
+        private static void AssertStateWithin(in DynamicsState actual, in DynamicsState expected, double tol, string context)
+        {
+            AssertCloseWithin(actual.Value, expected.Value, tol, $"{context}.Value");
+            AssertCloseWithin(actual.Velocity, expected.Velocity, tol, $"{context}.Velocity");
         }
 
         private static void AssertStateClose(in DynamicsState actual, in DynamicsState expected, string context)
         {
-            AssertClose(actual.Value, expected.Value, $"{context}.Value");
-            AssertClose(actual.Velocity, expected.Velocity, $"{context}.Velocity");
+            AssertStateWithin(actual, expected, Tolerance, context);
         }
 
         private static void AssertSameDouble(double actual, double expected, string context)
@@ -326,6 +365,21 @@ namespace Dynamics.Tests
             }
 
             return suite.PrecisionValidityCases.Count;
+        }
+
+        private static int RunKickVectors(VectorSuite suite)
+        {
+            AssertTrue(suite.KickCases.Count > 0, "kick_cases must not be empty");
+            foreach (KickCase testCase in suite.KickCases)
+            {
+                DynamicsState actual = DynamicsFilter.Kick(
+                    testCase.State.ToDynamicsState(),
+                    testCase.DeltaTarget,
+                    testCase.Def.ToDynamicsDef());
+                AssertStateClose(actual, testCase.Expected.ToDynamicsState(), $"kick case {testCase.Name}");
+            }
+
+            return suite.KickCases.Count;
         }
 
         private static int RunStepVectors(VectorSuite suite)
@@ -380,6 +434,11 @@ namespace Dynamics.Tests
                 for (int idx = 0; idx < testCase.Steps.Count; idx++)
                 {
                     TrajectoryStep stepVec = testCase.Steps[idx];
+                    state = DynamicsFilter.Kick(state, stepVec.DeltaTarget, def);
+                    AssertStateClose(
+                        state,
+                        stepVec.ExpectedAfterKick.ToDynamicsState(),
+                        $"trajectory {testCase.Name} step {idx} kick");
                     state = DynamicsFilter.Step(stepVec.Input.ToDynamicsState(), state, def, stepVec.Dt);
                     AssertStateClose(
                         state,
@@ -412,11 +471,9 @@ namespace Dynamics.Tests
         private static int RunNonFiniteTests()
         {
             double[] nonFinite = { double.NaN, double.PositiveInfinity, double.NegativeInfinity };
-            DynamicsState validInput = new DynamicsState(3.0, 1.5);
             DynamicsState validState = new DynamicsState(1.25, -0.75);
             DynamicsDef validDef = new DynamicsDef(2.0, 0.5, 1.0);
             DynamicsPrecision validPrecision = new DynamicsPrecision(0.1);
-            double validDt = 0.02;
             int count = 0;
 
             AssertTrue(new DynamicsDef(-0.0, -0.0, -0.0).IsValid(), "negative zero def should be valid");
@@ -433,26 +490,6 @@ namespace Dynamics.Tests
                 AssertTrue(!new DynamicsDef(1.0, 0.5, val).IsValid(), "non-finite response invalid");
                 count++;
                 AssertTrue(!new DynamicsPrecision(val).IsValid(), "non-finite precision invalid");
-                count++;
-
-                AssertSameState(DynamicsFilter.Step(validInput, validState, validDef, val), validState, "step non-finite dt");
-                count++;
-                AssertSameState(DynamicsFilter.Step(validInput, validState, new DynamicsDef(val, 0.5, 1.0), validDt), validState, "step non-finite frequency");
-                count++;
-                AssertSameState(DynamicsFilter.Step(validInput, validState, new DynamicsDef(2.0, val, 1.0), validDt), validState, "step non-finite damping");
-                count++;
-                AssertSameState(DynamicsFilter.Step(validInput, validState, new DynamicsDef(2.0, 0.5, val), validDt), validState, "step non-finite response");
-                count++;
-                AssertSameState(DynamicsFilter.Step(new DynamicsState(val, 1.5), validState, validDef, validDt), validState, "step non-finite input.Value");
-                count++;
-                AssertSameState(DynamicsFilter.Step(new DynamicsState(3.0, val), validState, validDef, validDt), validState, "step non-finite input.Velocity");
-                count++;
-
-                DynamicsState badValState = new DynamicsState(val, 0.5);
-                AssertSameState(DynamicsFilter.Step(validInput, badValState, validDef, validDt), badValState, "step non-finite state.Value");
-                count++;
-                DynamicsState badVelState = new DynamicsState(0.5, val);
-                AssertSameState(DynamicsFilter.Step(validInput, badVelState, validDef, validDt), badVelState, "step non-finite state.Velocity");
                 count++;
 
                 bool stopped = DynamicsRest.TryStop(validState, 1.25, validDef, new DynamicsPrecision(val), out DynamicsState outState);
@@ -492,6 +529,148 @@ namespace Dynamics.Tests
                 AssertSameState(outState, badStopVelState, "try_stop non-finite state.Velocity state");
                 count++;
             }
+
+            return count;
+        }
+
+        private static int RunSemigroupInvarianceTests()
+        {
+            (string Name, DynamicsDef Def, DynamicsState Input, DynamicsState State, double Dt, int Substeps)[] cases =
+            {
+                ("undamped_ramp", new DynamicsDef(2.0, 0.0, 1.5), new DynamicsState(1.0, 4.0), new DynamicsState(-2.0, 3.0), 0.4, 16),
+                ("underdamped_step", new DynamicsDef(2.0, 0.5, 1.0), new DynamicsState(5.0, 0.0), new DynamicsState(-1.0, 2.0), 0.5, 20),
+                ("underdamped_ramp", new DynamicsDef(2.0, 0.5, 0.5), new DynamicsState(2.0, 3.0), new DynamicsState(0.5, -1.0), 0.5, 20),
+                ("near_critical_underdamped_small", new DynamicsDef(2.0, 1.0 - 1e-9, 1.0), new DynamicsState(10.0, 0.0), new DynamicsState(0.0, 0.0), 0.1, 10),
+                ("near_critical_underdamped_ramp", new DynamicsDef(2.0, 1.0 - 1e-9, 1.0), new DynamicsState(3.0, 1.5), new DynamicsState(-2.0, 0.5), 0.8, 8),
+                ("critical_step", new DynamicsDef(1.5, 1.0, 1.0), new DynamicsState(4.0, 0.0), new DynamicsState(-1.0, 2.0), 0.5, 10),
+                ("critical_ramp", new DynamicsDef(1.5, 1.0, 1.0), new DynamicsState(4.0, 2.5), new DynamicsState(1.0, 0.5), 0.5, 10),
+                ("near_critical_overdamped_small", new DynamicsDef(2.0, 1.0 + 1e-9, 1.0), new DynamicsState(10.0, 0.0), new DynamicsState(0.0, 0.0), 0.1, 10),
+                ("near_critical_overdamped_ramp", new DynamicsDef(2.0, 1.0 + 1e-9, 0.5), new DynamicsState(10.0, 2.0), new DynamicsState(-5.0, 3.0), 0.8, 8),
+                ("overdamped_step", new DynamicsDef(1.5, 2.0, 0.5), new DynamicsState(-2.0, 0.0), new DynamicsState(1.0, 0.75), 0.5, 16),
+                ("overdamped_ramp", new DynamicsDef(1.0, 2.0, 1.0), new DynamicsState(-2.0, -1.5), new DynamicsState(1.0, 0.75), 0.5, 16),
+                ("overdamped_thousand_ramp", new DynamicsDef(1.0, 1000.0, 1.0), new DynamicsState(5.0, 2.0), new DynamicsState(1.0, -1.0), 5.0, 25),
+                ("zero_lag_ramp", new DynamicsDef(2.0, 0.7, 2.0), new DynamicsState(-3.0, 6.0), new DynamicsState(0.0, 0.0), 0.6, 12),
+                ("predictive_lead_ramp", new DynamicsDef(2.0, 0.8, 3.0), new DynamicsState(1.0, -4.0), new DynamicsState(2.0, 1.0), 0.5, 10),
+                ("negative_response_ramp", new DynamicsDef(2.0, 0.7, -1.5), new DynamicsState(2.0, 3.0), new DynamicsState(-1.0, 0.5), 0.5, 10)
+            };
+
+            foreach ((string name, DynamicsDef def, DynamicsState input, DynamicsState initialState, double dt, int substeps) in cases)
+            {
+                DynamicsState oneShot = DynamicsFilter.Step(input, initialState, def, dt);
+                double subDt = dt / substeps;
+                DynamicsState curState = initialState;
+                double curVal = input.Value;
+                for (int i = 0; i < substeps; i++)
+                {
+                    DynamicsState subInput = new DynamicsState(curVal, input.Velocity);
+                    curState = DynamicsFilter.Step(subInput, curState, def, subDt);
+                    curVal += input.Velocity * subDt;
+                }
+
+                AssertStateWithin(curState, oneShot, SemigroupTolerance, $"semigroup {name}");
+            }
+
+            return cases.Length;
+        }
+
+        private static int RunKickAndStepEdgeTests()
+        {
+            double[] nonFinite = { double.NaN, double.PositiveInfinity, double.NegativeInfinity };
+            DynamicsState validInput = new DynamicsState(3.0, 1.5);
+            DynamicsDef validDef = new DynamicsDef(2.0, 0.5, 1.0);
+            double validDt = 0.02;
+            DynamicsState[] probeStates =
+            {
+                new DynamicsState(1.25, -3.5),
+                new DynamicsState(-0.0, -0.0)
+            };
+            int count = 0;
+
+            AssertTrue(
+                BitConverter.DoubleToInt64Bits(0.0) != BitConverter.DoubleToInt64Bits(-0.0),
+                "signed zero representation check");
+            count++;
+
+            foreach (DynamicsState st in probeStates)
+            {
+                foreach (double val in nonFinite)
+                {
+                    AssertSameState(DynamicsFilter.Kick(st, val, validDef), st, "kick non-finite delta");
+                    count++;
+                    AssertSameState(DynamicsFilter.Kick(st, 2.0, new DynamicsDef(val, 0.5, 1.0)), st, "kick non-finite frequency");
+                    count++;
+                    AssertSameState(DynamicsFilter.Kick(st, 2.0, new DynamicsDef(2.0, val, 1.0)), st, "kick non-finite damping");
+                    count++;
+                    AssertSameState(DynamicsFilter.Kick(st, 2.0, new DynamicsDef(2.0, 0.5, val)), st, "kick non-finite response");
+                    count++;
+
+                    AssertSameState(DynamicsFilter.Step(validInput, st, validDef, val), st, "step non-finite dt");
+                    count++;
+                    AssertSameState(DynamicsFilter.Step(validInput, st, new DynamicsDef(val, 0.5, 1.0), validDt), st, "step non-finite frequency");
+                    count++;
+                    AssertSameState(DynamicsFilter.Step(validInput, st, new DynamicsDef(2.0, val, 1.0), validDt), st, "step non-finite damping");
+                    count++;
+                    AssertSameState(DynamicsFilter.Step(validInput, st, new DynamicsDef(2.0, 0.5, val), validDt), st, "step non-finite response");
+                    count++;
+                    AssertSameState(DynamicsFilter.Step(new DynamicsState(val, 1.5), st, validDef, validDt), st, "step non-finite input.Value");
+                    count++;
+                    AssertSameState(DynamicsFilter.Step(new DynamicsState(3.0, val), st, validDef, validDt), st, "step non-finite input.Velocity");
+                    count++;
+                }
+
+                AssertSameState(DynamicsFilter.Kick(st, -0.0, validDef), st, "kick neg-zero delta");
+                count++;
+                AssertSameState(DynamicsFilter.Kick(st, 2.0, new DynamicsDef(-0.0, 0.5, 1.0)), st, "kick neg-zero frequency");
+                count++;
+                AssertSameState(DynamicsFilter.Kick(st, 2.0, new DynamicsDef(-1.0, 0.5, 1.0)), st, "kick invalid def");
+                count++;
+                AssertSameState(DynamicsFilter.Step(validInput, st, validDef, -0.0), st, "step neg-zero dt");
+                count++;
+                AssertSameState(DynamicsFilter.Step(validInput, st, validDef, -0.016), st, "step negative dt");
+                count++;
+                AssertSameState(DynamicsFilter.Step(validInput, st, new DynamicsDef(2.0, -0.1, 1.0), validDt), st, "step invalid def");
+                count++;
+            }
+
+            foreach (double val in nonFinite)
+            {
+                DynamicsState badVal = new DynamicsState(val, 0.5);
+                AssertSameState(DynamicsFilter.Kick(badVal, 2.0, validDef), badVal, "kick non-finite state.Value");
+                count++;
+                AssertSameState(DynamicsFilter.Step(validInput, badVal, validDef, validDt), badVal, "step non-finite state.Value");
+                count++;
+
+                DynamicsState badVel = new DynamicsState(0.5, val);
+                AssertSameState(DynamicsFilter.Kick(badVel, 2.0, validDef), badVel, "kick non-finite state.Velocity");
+                count++;
+                AssertSameState(DynamicsFilter.Step(validInput, badVel, validDef, validDt), badVel, "step non-finite state.Velocity");
+                count++;
+            }
+
+            DynamicsState negZeroState = new DynamicsState(-0.0, -0.0);
+            AssertSameState(
+                DynamicsFilter.Step(validInput, negZeroState, new DynamicsDef(-0.0, 0.5, 1.0), validDt),
+                negZeroState,
+                "step zero_freq neg_zero_state");
+            count++;
+            AssertSameState(
+                DynamicsFilter.Step(validInput, new DynamicsState(1.5, -0.0), new DynamicsDef(-0.0, 0.5, 1.0), 0.25),
+                new DynamicsState(1.5, -0.0),
+                "step zero_freq neg_zero_velocity");
+            count++;
+            AssertSameState(
+                DynamicsFilter.Step(new DynamicsState(-0.0, -0.0), negZeroState, new DynamicsDef(2.0, 0.5, 2.0), validDt),
+                negZeroState,
+                "step equilibrium zero_lag neg_zero");
+            count++;
+            AssertSameState(
+                DynamicsFilter.Step(new DynamicsState(5.0, -0.0), new DynamicsState(5.0, -0.0), validDef, validDt),
+                new DynamicsState(5.0, -0.0),
+                "step equilibrium nonzero_val neg_zero_vel");
+            count++;
+            DynamicsState kickedNegZero = DynamicsFilter.Kick(new DynamicsState(-0.0, 1.0), 2.0, validDef);
+            AssertSameDouble(kickedNegZero.Value, -0.0, "kick preserves neg_zero value");
+            count++;
 
             return count;
         }
