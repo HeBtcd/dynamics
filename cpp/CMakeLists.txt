@@ -1,0 +1,17 @@
+cmake_minimum_required(VERSION 3.16)
+project(dynamics LANGUAGES CXX)
+
+add_library(dynamics INTERFACE)
+target_include_directories(dynamics INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/include")
+target_compile_features(dynamics INTERFACE cxx_std_17)
+
+enable_testing()
+add_executable(dynamics_conformance tests/conformance.cpp)
+target_link_libraries(dynamics_conformance PRIVATE dynamics)
+if(MSVC)
+  target_compile_options(dynamics_conformance PRIVATE /W4 /WX /permissive-)
+else()
+  target_compile_options(dynamics_conformance PRIVATE -Wall -Wextra -Wpedantic -Werror)
+endif()
+target_compile_definitions(dynamics_conformance PRIVATE DYNAMICS_VECTORS_PATH="${CMAKE_CURRENT_SOURCE_DIR}/../vectors.json")
+add_test(NAME dynamics_conformance COMMAND dynamics_conformance)
