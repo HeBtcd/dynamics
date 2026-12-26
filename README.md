@@ -1,23 +1,31 @@
 # dynamics
 
-Deterministic zero-dependency second-order spring-damper filter (`kick`, closed-form `step`, and phase-space `try_stop`) with bit-preserving invalid guards across Rust, C#, TypeScript, and C++17.
+[English](README.md) / [简体中文](README.zh-CN.md)
 
-## Layout & API
+Second-order spring-damper filter for tracking targets in [TS](ts/src/index.ts), [Rust](rust/src/lib.rs), [C#](csharp/src/DynamicsFilter.cs), and [C++17](cpp/include/dynamics/dynamics.hpp).
 
-| Target | Entry / Package | Verification |
-|---|---|---|
-| Vectors | `vectors.json` | Tolerance `1e-12` against analytical reference (`f64`) |
-| Rust | `rust/` (`dynamics`, optional `serde` feature) | `cd rust && cargo test && cargo test --features serde` |
-| C# | `csharp/src/Dynamics.csproj` (`net8.0`) | `dotnet build csharp/src/Dynamics.csproj && dotnet run --project csharp/tests/Dynamics.Tests.csproj` |
-| TypeScript | `ts/` (`src/index.ts`, camelCase API) | `cd ts && node --test test/conformance.test.ts` |
-| C++17 | `cpp/include/dynamics/dynamics.hpp` (header-only CMake `INTERFACE`) | `cmake -S cpp -B cpp/build && cmake --build cpp/build --config Release && ctest --test-dir cpp/build -C Release --output-on-failure` |
+* `step` solves underdamped, critical, and overdamped motion analytically
+* `kick` adds `response`-scaled velocity on target jumps
+* `tryStop` snaps inside a phase-space ellipse to prevent early stops
+* Leaves invalid inputs bit-identical, verified via [vectors.json](vectors.json)
 
-## Contracts
+## Getting Started
 
-- **Validity**: `DynamicsDef` (`frequency >= 0`, `damping >= 0`, finite scalars; `response` signed); `DynamicsPrecision` (`maximum_error > 0`, finite).
-- **Total bit-preserving guards**: non-finite inputs, invalid `def`/`precision`, or `dt <= 0` return `state` unchanged (`-0.0` and `NaN` payloads preserved across all 4 languages).
-- **Skill**: [`skills/dynamics/SKILL.md`](skills/dynamics/SKILL.md).
+Node.js 22.18+, Rust, .NET 8, or CMake (C++17):
 
-## Host Requirements
+```sh
+node --test ts/test/conformance.test.ts
+cargo test --manifest-path rust/Cargo.toml
+dotnet run --project csharp/tests/Dynamics.Tests.csproj
+cmake -S cpp -B cpp/build && cmake --build cpp/build && ctest --test-dir cpp/build
+```
 
-Requires Rust/Cargo (Rust), .NET 8 SDK (C#), Node.js with native TypeScript execution (TS), and CMake + C++17 compiler (C++).
+```ts
+import { step, tryStop } from './ts/src/index.ts';
+const d = { frequency: 2, damping: 1, response: 0 };
+let s = { value: 0, velocity: 0 };
+for (let i = 0; i < 60; i++) s = step({ value: 10, velocity: 0 }, s, d, 1 / 60);
+tryStop(s, 10, d, { maximumError: 0.001 });
+```
+
+[Contracts](skills/dynamics/SKILL.md).
