@@ -2,12 +2,12 @@
 
 [English](README.md) / [简体中文](README.zh-CN.md)
 
-Second-order spring-damper filter for tracking targets in [TS](ts/src/index.ts), [Rust](rust/src/lib.rs), [C#](csharp/src/DynamicsFilter.cs), and [C++17](cpp/include/dynamics/dynamics.hpp).
+Closed-form second-order spring-damper filter in [TS](ts/src/index.ts), [Rust](rust/src/lib.rs), [C#](csharp/src/DynamicsFilter.cs), and [C++17](cpp/include/dynamics/dynamics.hpp).
 
-* `step` solves underdamped, critical, and overdamped motion analytically
-* `kick` adds `response`-scaled velocity on target jumps
-* `tryStop` snaps inside a phase-space ellipse to prevent early stops
-* Leaves invalid inputs bit-identical, verified via [vectors.json](vectors.json)
+* `step`: analytical solver for underdamped, critically damped, and overdamped regimes
+* `kick`: `response`-scaled velocity impulse on target discontinuities
+* `tryStop`: phase-space ellipse rest check and snap
+* Bit-identical pass-through on invalid inputs; conformance suite in [vectors.json](vectors.json)
 
 ## Getting Started
 
@@ -28,4 +28,4 @@ for (let i = 0; i < 60; i++) s = step({ value: 10, velocity: 0 }, s, d, 1 / 60);
 tryStop(s, 10, d, { maximumError: 0.001 });
 ```
 
-[Contracts](skills/dynamics/SKILL.md).
+[Contracts](skills/dynamics/SKILL.md)
